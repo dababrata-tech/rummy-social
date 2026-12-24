@@ -43,7 +43,15 @@ class SocketService extends ChangeNotifier {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    serverUrl = prefs.getString(_prefServerUrl) ?? AppConfig.defaultServerUrl;
+    final savedUrl = prefs.getString(_prefServerUrl);
+    if (savedUrl == null ||
+        savedUrl.isEmpty ||
+        (savedUrl.contains('10.0.2.2') && AppConfig.defaultServerUrl.startsWith('https://'))) {
+      serverUrl = AppConfig.defaultServerUrl;
+      await prefs.setString(_prefServerUrl, serverUrl);
+    } else {
+      serverUrl = savedUrl;
+    }
     authToken = prefs.getString(_prefToken);
 
     if (authToken != null && authToken!.isNotEmpty) {
