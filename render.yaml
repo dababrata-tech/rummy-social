@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: rummy-social-server
+    runtime: docker
+    rootDir: server
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3000
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATA_DIR
+        value: /app/data
+      # Optional TURN server for WebRTC voice calls on mobile data:
+      # - key: TURN_URL
+      #   value: turn:your-turn-server:3478
+      # - key: TURN_USERNAME
+      #   value: your_user
+      # - key: TURN_CREDENTIAL
+      #   value: your_pass

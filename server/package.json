@@ -1,0 +1,19 @@
+{
+  "name": "rummy-server",
+  "version": "1.0.0",
+  "description": "Multiplayer card game server (Indian Rummy, Gin Rummy, Hazari) with Socket.IO chat and WebRTC voice signaling",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "test": "node --test test/games.test.js test/social.test.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "socket.io": "^4.8.1"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
