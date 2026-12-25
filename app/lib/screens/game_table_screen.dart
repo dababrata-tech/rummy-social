@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../models/card_model.dart';
 import '../models/game_state.dart';
+import '../offline/offline_game_controller.dart';
 import '../services/socket_service.dart';
 import '../services/sound_service.dart';
 import '../services/voice_service.dart';
@@ -18,7 +19,8 @@ import '../widgets/voice_bar.dart';
 
 class GameTableScreen extends StatefulWidget {
   final AppStrings strings;
-  const GameTableScreen({super.key, required this.strings});
+  final bool isOffline;
+  const GameTableScreen({super.key, required this.strings, this.isOffline = false});
 
   @override
   State<GameTableScreen> createState() => _GameTableScreenState();
@@ -48,7 +50,9 @@ class _GameTableScreenState extends State<GameTableScreen> {
   Future<void> _sendAction(SocketService socket, Map<String, dynamic> action) async {
     final sound = context.read<SoundService>();
     final type = action['type']?.toString() ?? '';
-    final res = await socket.sendGameAction(action);
+    final res = widget.isOffline
+        ? context.read<OfflineGameController>().sendAction(action)
+        : await socket.sendGameAction(action);
     if (res['ok'] != true) {
       sound.playError();
       _toast(res['error']?.toString() ?? 'Action failed');
@@ -140,15 +144,16 @@ class _GameTableScreenState extends State<GameTableScreen> {
   @override
   Widget build(BuildContext context) {
     final socket = context.watch<SocketService>();
-    final room = socket.room;
-    final game = socket.game;
+    final offline = context.watch<OfflineGameController>();
+    final room = widget.isOffline ? offline.room : socket.room;
+    final game = widget.isOffline ? offline.game : socket.game;
     final s = widget.strings;
 
     if (room == null || game == null) {
       return const Scaffold(body: Center(child: CircularProgressIndicator(color: AppTheme.gold)));
     }
 
-    final myId = socket.myId;
+    final myId = widget.isOffline ? OfflineGameController.humanId : socket.myId;
     final isMyTurn = game.currentTurnPlayerId == myId;
     final isRoundOver = game.phase == 'round_over' || game.phase == 'match_over';
 
@@ -176,8 +181,12 @@ class _GameTableScreenState extends State<GameTableScreen> {
                           children: [
                             IconButton(
                               onPressed: () {
-                                context.read<VoiceService>().leaveCall();
-                                socket.leaveRoom();
+                                if (widget.isOffline) {
+                                  context.read<OfflineGameController>().exitOffline();
+                                } else {
+                                  context.read<VoiceService>().leaveCall();
+                                  socket.leaveRoom();
+                                }
                               },
                               icon: const Icon(Icons.exit_to_app_rounded, color: AppTheme.goldSoft),
                             ),
@@ -188,7 +197,21 @@ class _GameTableScreenState extends State<GameTableScreen> {
                             ),
                           ],
                         ),
-                        VoiceBar(strings: s, onOpenChat: _openChat),
+                        if (widget.isOffline)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.black38,
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(color: AppTheme.gold.withValues(alpha: 0.4)),
+                            ),
+                            child: Text(
+                              s.isBn ? '🤖 অফলাইন মোড' : '🤖 Offline Mode',
+                              style: const TextStyle(color: AppTheme.goldSoft, fontSize: 12, fontWeight: FontWeight.bold),
+                            ),
+                          )
+                        else
+                          VoiceBar(strings: s, onOpenChat: _openChat),
                       ],
                     ),
                   ),
@@ -286,11 +309,13 @@ class _GameTableScreenState extends State<GameTableScreen> {
               ),
             ),
           ),
-          FloatingEmojiOverlay(stream: socket.emojiStream.stream),
-          ChatTickerOverlay(
-            stream: socket.chatMessageStream.stream,
-            onTap: _openChat,
-          ),
+          if (!widget.isOffline) ...[
+            FloatingEmojiOverlay(stream: socket.emojiStream.stream),
+            ChatTickerOverlay(
+              stream: socket.chatMessageStream.stream,
+              onTap: _openChat,
+            ),
+          ],
         ],
       ),
     );

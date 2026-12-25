@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 2,
-    versionName: env.APP_VERSION_NAME || '1.1.0',
+    versionCode: Number(env.APP_VERSION_CODE) || 3,
+    versionName: env.APP_VERSION_NAME || '1.2.0',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'ভয়েস কল ফিক্স, ২ মিনিটের রিকানেক্ট, গেম সাউন্ড, ইন-অ্যাপ নিয়ম ও আপডেট, সেটিংস মেনু এবং ব্যাকগ্রাউন্ড সাপোর্ট।',
+      'অফলাইন মোড (বটের সাথে ৩টি গেম!), প্রতিটি গেমে ইনভাইট/অফলাইন পপ-আপ এবং অনলাইন প্লেয়ার তালিকা।',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'Voice call fixes, 2-min reconnect, game sounds, in-app rules & updates, Settings menu, and background support.',
+      'Offline mode vs smart bots for all 3 games, Invite/Offline picker on each game, and live online players list.',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }

@@ -432,6 +432,18 @@ class SocketService extends ChangeNotifier {
   // Social helpers
   void syncFriends() => emitRaw('social:sync');
 
+  Future<Map<String, List<FriendProfile>>> fetchOnlinePlayers() async {
+    final res = await emitWithAck('social:online-players');
+    if (res['ok'] != true) return {'friends': [], 'others': []};
+    final f = (res['friends'] as List<dynamic>? ?? [])
+        .map((e) => FriendProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    final o = (res['others'] as List<dynamic>? ?? [])
+        .map((e) => FriendProfile.fromJson(Map<String, dynamic>.from(e as Map)))
+        .toList();
+    return {'friends': f, 'others': o};
+  }
+
   Future<List<SearchUserResult>> searchUsers(String query) async {
     final res = await emitWithAck('social:search', {'query': query});
     if (res['ok'] != true) return [];

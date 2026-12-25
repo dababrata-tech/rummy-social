@@ -3,7 +3,9 @@ import 'package:provider/provider.dart';
 
 import '../config/app_config.dart';
 import '../l10n/app_strings.dart';
+import '../offline/offline_game_controller.dart';
 import '../services/socket_service.dart';
+import '../services/sound_service.dart';
 import '../theme/app_theme.dart';
 
 class AuthScreen extends StatefulWidget {
@@ -272,6 +274,26 @@ class _AuthScreenState extends State<AuthScreen> {
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      final offline = context.read<OfflineGameController>();
+                      offline.attachSound(context.read<SoundService>());
+                      offline.startOffline(
+                        selectedGameId: 'indian_rummy',
+                        playerName: 'You',
+                        botCount: 1,
+                      );
+                    },
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppTheme.goldSoft,
+                      side: BorderSide(color: AppTheme.gold.withValues(alpha: 0.6)),
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.smart_toy_rounded),
+                    label: Text(s.isBn ? 'অফলাইনে খেলুন (বটের সাথে)' : 'Play Offline vs Bots'),
                   ),
                 ],
               ),

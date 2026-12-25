@@ -71,6 +71,41 @@ function registerSocialHandlers(io, socket, store, roomManager, presence) {
     }
   });
 
+  socket.on('social:online-players', async (ack) => {
+    try {
+      const uid = getUserId();
+      if (!uid) {
+        if (typeof ack === 'function') ack({ ok: false, error: 'Not authenticated' });
+        return;
+      }
+      const [friendIds, pending] = await Promise.all([
+        store.getFriendIds(uid),
+        store.getPendingRequests(uid),
+      ]);
+      const friendSet = new Set(friendIds);
+      const outgoingSet = new Set(pending.outgoing.map((r) => r.to?.id));
+
+      const onlineUserIds = Array.from(presence.entries())
+        .filter(([id, sids]) => id !== uid && sids && sids.size > 0)
+        .map(([id]) => id);
+
+      const payloads = (await Promise.all(onlineUserIds.map(buildFriendPayload))).filter(Boolean);
+      const friends = [];
+      const others = [];
+      for (const p of payloads) {
+        if (friendSet.has(p.id)) {
+          friends.push({ ...p, isFriend: true, requestSent: false });
+        } else {
+          others.push({ ...p, isFriend: false, requestSent: outgoingSet.has(p.id) });
+        }
+      }
+
+      if (typeof ack === 'function') ack({ ok: true, friends, others });
+    } catch (err) {
+      if (typeof ack === 'function') ack({ ok: false, error: err.message });
+    }
+  });
+
   socket.on('social:search', async ({ query } = {}, ack) => {
     try {
       const uid = getUserId();

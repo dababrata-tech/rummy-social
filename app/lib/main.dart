@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'l10n/app_strings.dart';
+import 'offline/offline_game_controller.dart';
 import 'screens/auth_screen.dart';
 import 'screens/game_table_screen.dart';
 import 'screens/home_shell.dart';
@@ -42,6 +43,7 @@ class _RummyAppState extends State<RummyApp> {
       providers: [
         ChangeNotifierProvider(create: (_) => SoundService()),
         ChangeNotifierProvider(create: (_) => UpdateService()),
+        ChangeNotifierProvider(create: (_) => OfflineGameController()),
         ChangeNotifierProvider(create: (_) => SocketService()..init()),
         ChangeNotifierProxyProvider<SocketService, VoiceService>(
           create: (ctx) => VoiceService(ctx.read<SocketService>()),
@@ -121,8 +123,11 @@ class _AppBridgeState extends State<_AppBridge> {
       title: 'রামি - Rummy',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.darkTheme,
-      home: Consumer<SocketService>(
-        builder: (_, socket, __) {
+      home: Consumer2<SocketService, OfflineGameController>(
+        builder: (_, socket, offline, __) {
+          if (offline.active) {
+            return GameTableScreen(strings: strings, isOffline: true);
+          }
           if (!socket.initialized) {
             return const Scaffold(
               body: Center(child: CircularProgressIndicator(color: AppTheme.gold)),

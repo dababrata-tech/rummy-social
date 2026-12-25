@@ -44,7 +44,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'rummy-server',
-    version: '2.2.0',
+    version: '2.3.0',
     storage: store.storageType || 'json',
     turnEnabled: TURN_ENABLED,
     games: Object.values(GAMES),

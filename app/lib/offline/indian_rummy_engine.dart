@@ -1,0 +1,350 @@
+import '../models/card_model.dart';
+import '../models/game_state.dart';
+import '../utils/card_helpers.dart';
+import 'offline_cards.dart';
+
+class OfflinePlayerInfo {
+  final String id;
+  final String name;
+  final bool isBot;
+  const OfflinePlayerInfo({required this.id, required this.name, this.isBot = false});
+}
+
+class OfflineIndianRummyEngine {
+  List<OfflinePlayerInfo> players = [];
+  Map<String, List<PlayingCardModel>> hands = {};
+  List<PlayingCardModel> closedDeck = [];
+  List<PlayingCardModel> openDeck = [];
+  PlayingCardModel? wildCard;
+  int wildRank = 1;
+  int currentTurnIndex = 0;
+  String phase = 'draw'; // draw | discard | round_over
+  Map<String, bool> dropped = {};
+  Map<String, int> turnCounts = {};
+  Map<String, int> roundScores = {};
+  Map<String, int> totalScores = {};
+  String? winnerId;
+
+  void startNewGame(List<OfflinePlayerInfo> playerList, {bool resetTotals = true}) {
+    players = playerList;
+    final deck = OfflineCards.shuffle(OfflineCards.createDecks(count: 2, jokersPerDeck: 1));
+    hands = {};
+    dropped = {};
+    turnCounts = {};
+    roundScores = {};
+    if (resetTotals) totalScores = {};
+
+    for (final p in players) {
+      final dealt = deck.sublist(0, 13);
+      deck.removeRange(0, 13);
+      hands[p.id] = OfflineCards.sortCards(dealt);
+      dropped[p.id] = false;
+      turnCounts[p.id] = 0;
+      roundScores[p.id] = 0;
+      totalScores.putIfAbsent(p.id, () => 0);
+    }
+
+    wildCard = deck.removeLast();
+    wildRank = wildCard!.isJoker ? 1 : wildCard!.rank;
+    openDeck = [deck.removeLast()];
+    closedDeck = deck;
+    currentTurnIndex = 0;
+    phase = 'draw';
+    winnerId = null;
+  }
+
+  String get currentTurnPlayerId => players[currentTurnIndex].id;
+  bool get isCurrentTurnBot => phase != 'round_over' && players[currentTurnIndex].isBot;
+
+  void _reshuffleIfNeeded() {
+    if (closedDeck.isNotEmpty || openDeck.length <= 1) return;
+    final top = openDeck.removeLast();
+    closedDeck = OfflineCards.shuffle(openDeck);
+    openDeck = [top];
+  }
+
+  int _nextActiveIndex(int from) {
+    for (var step = 1; step <= players.length; step++) {
+      final idx = (from + step) % players.length;
+      if (dropped[players[idx].id] != true) return idx;
+    }
+    return from;
+  }
+
+  bool _validateDeclarationGroups(List<List<PlayingCardModel>> groups) {
+    var pure = 0;
+    var impure = 0;
+    var invalid = 0;
+    var total = 0;
+    for (final g in groups) {
+      total += g.length;
+      final t = CardHelpers.classifyRummyGroup(g, wildRank);
+      if (t == 'pure') {
+        pure++;
+      } else if (t == 'impure') {
+        impure++;
+      } else if (t == 'set') {
+        // valid set
+      } else {
+        invalid++;
+      }
+    }
+    return total == 13 && invalid == 0 && pure >= 1 && (pure + impure) >= 2;
+  }
+
+  void _finishRound(String winId) {
+    phase = 'round_over';
+    winnerId = winId;
+    for (final p in players) {
+      if (p.id == winId) {
+        roundScores[p.id] = 0;
+      } else if (dropped[p.id] != true) {
+        final hand = hands[p.id] ?? [];
+        final pts = hand.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+        roundScores[p.id] = pts > 80 ? 80 : pts;
+      }
+      totalScores[p.id] = (totalScores[p.id] ?? 0) + (roundScores[p.id] ?? 0);
+    }
+  }
+
+  Map<String, dynamic> handleAction(String playerId, Map<String, dynamic> action) {
+    final type = action['type']?.toString() ?? '';
+    if (phase == 'round_over') {
+      if (type == 'next_round') {
+        startNewGame(players, resetTotals: false);
+        return {'ok': true};
+      }
+      return {'ok': false, 'error': 'Round is over'};
+    }
+
+    if (currentTurnPlayerId != playerId) {
+      return {'ok': false, 'error': 'Not your turn'};
+    }
+    final hand = hands[playerId]!;
+
+    if (type == 'drop') {
+      final penalty = (turnCounts[playerId] == 0 && phase == 'draw') ? 20 : 40;
+      dropped[playerId] = true;
+      roundScores[playerId] = penalty;
+      final remaining = players.where((p) => dropped[p.id] != true).toList();
+      if (remaining.length == 1) {
+        _finishRound(remaining.first.id);
+      } else {
+        currentTurnIndex = _nextActiveIndex(currentTurnIndex);
+        phase = 'draw';
+      }
+      return {'ok': true};
+    }
+
+    if (type == 'draw_closed') {
+      if (phase != 'draw') return {'ok': false, 'error': 'Discard first'};
+      _reshuffleIfNeeded();
+      if (closedDeck.isEmpty) return {'ok': false, 'error': 'Deck empty'};
+      hand.add(closedDeck.removeLast());
+      phase = 'discard';
+      return {'ok': true};
+    }
+
+    if (type == 'draw_open') {
+      if (phase != 'draw') return {'ok': false, 'error': 'Discard first'};
+      if (openDeck.isEmpty) return {'ok': false, 'error': 'Open pile empty'};
+      hand.add(openDeck.removeLast());
+      phase = 'discard';
+      return {'ok': true};
+    }
+
+    if (type == 'discard') {
+      if (phase != 'discard') return {'ok': false, 'error': 'Draw a card first'};
+      final cardId = action['cardId']?.toString() ?? '';
+      final removed = OfflineCards.removeById(hand, cardId);
+      if (removed == null) return {'ok': false, 'error': 'Card not in hand'};
+      openDeck.add(removed);
+      turnCounts[playerId] = (turnCounts[playerId] ?? 0) + 1;
+      phase = 'draw';
+      currentTurnIndex = _nextActiveIndex(currentTurnIndex);
+      return {'ok': true};
+    }
+
+    if (type == 'declare') {
+      if (phase != 'discard') return {'ok': false, 'error': 'Draw a card first'};
+      final finishId = action['finishCardId']?.toString() ?? '';
+      final finish = OfflineCards.removeById(hand, finishId);
+      if (finish == null) return {'ok': false, 'error': 'Finish card missing'};
+
+      final rawGroups = (action['groups'] as List<dynamic>? ?? []);
+      final byId = {for (final c in hand) c.id: c};
+      final resolved = <List<PlayingCardModel>>[];
+      final used = <String>{};
+      for (final g in rawGroups) {
+        final ids = (g as List<dynamic>).cast<String>();
+        final cards = <PlayingCardModel>[];
+        for (final id in ids) {
+          final c = byId[id];
+          if (c != null && used.add(id)) cards.add(c);
+        }
+        if (cards.isNotEmpty) resolved.add(cards);
+      }
+
+      if (_validateDeclarationGroups(resolved)) {
+        openDeck.add(finish);
+        _finishRound(playerId);
+      } else {
+        openDeck.add(finish);
+        dropped[playerId] = true;
+        roundScores[playerId] = 80;
+        final remaining = players.where((p) => dropped[p.id] != true).toList();
+        if (remaining.length == 1) {
+          _finishRound(remaining.first.id);
+        } else {
+          currentTurnIndex = _nextActiveIndex(currentTurnIndex);
+          phase = 'draw';
+        }
+      }
+      return {'ok': true};
+    }
+
+    return {'ok': false, 'error': 'Unknown action'};
+  }
+
+  /// Smart bot heuristic:
+  /// - Draw: take open card if wild joker or helps form sequence/pair
+  /// - Discard: throw away the least-useful highest-point non-joker card
+  /// - Declare: auto-declare if 13 cards partition into valid sequences/sets
+  void performBotStep() {
+    if (!isCurrentTurnBot) return;
+    final botId = currentTurnPlayerId;
+    final hand = hands[botId]!;
+
+    if (phase == 'draw') {
+      final top = openDeck.isNotEmpty ? openDeck.last : null;
+      if (top != null && _botWantsCard(hand, top)) {
+        handleAction(botId, {'type': 'draw_open'});
+      } else {
+        handleAction(botId, {'type': 'draw_closed'});
+      }
+      return;
+    }
+
+    if (phase == 'discard') {
+      // Check quick valid groups (suit-runs and rank-sets)
+      final finishCandidate = _pickWorstDiscard(hand);
+      final remaining = hand.where((c) => c.id != finishCandidate.id).toList();
+      final autoGroups = _tryAutoGroup13(remaining);
+      if (autoGroups != null && _validateDeclarationGroups(autoGroups)) {
+        handleAction(botId, {
+          'type': 'declare',
+          'finishCardId': finishCandidate.id,
+          'groups': autoGroups.map((g) => g.map((c) => c.id).toList()).toList(),
+        });
+        return;
+      }
+      handleAction(botId, {'type': 'discard', 'cardId': finishCandidate.id});
+    }
+  }
+
+  bool _botWantsCard(List<PlayingCardModel> hand, PlayingCardModel card) {
+    if (OfflineCards.isWild(card, wildRank)) return true;
+    final sameSuitClose = hand.any(
+      (c) => c.suit == card.suit && (c.rank - card.rank).abs() <= 2 && c.rank != card.rank,
+    );
+    final sameRank = hand.where((c) => c.rank == card.rank && c.suit != card.suit).length;
+    return sameSuitClose || sameRank >= 2;
+  }
+
+  PlayingCardModel _pickWorstDiscard(List<PlayingCardModel> hand) {
+    PlayingCardModel? worst;
+    var worstScore = -9999;
+
+    for (final c in hand) {
+      if (OfflineCards.isWild(c, wildRank)) continue;
+      final pt = OfflineCards.indianRummyPoint(c, wildRank);
+      var utility = 0;
+      for (final other in hand) {
+        if (other.id == c.id) continue;
+        if (other.suit == c.suit && (other.rank - c.rank).abs() == 1) utility += 14;
+        if (other.suit == c.suit && (other.rank - c.rank).abs() == 2) utility += 7;
+        if (other.rank == c.rank && other.suit != c.suit) utility += 10;
+      }
+      final discardScore = pt * 2 - utility;
+      if (discardScore > worstScore) {
+        worstScore = discardScore;
+        worst = c;
+      }
+    }
+    return worst ?? hand.last;
+  }
+
+  List<List<PlayingCardModel>>? _tryAutoGroup13(List<PlayingCardModel> cards) {
+    final pool = OfflineCards.sortCards(cards);
+    final groups = <List<PlayingCardModel>>[];
+    final bySuit = <String, List<PlayingCardModel>>{};
+    for (final c in pool) {
+      if (OfflineCards.isWild(c, wildRank)) continue;
+      bySuit.putIfAbsent(c.suit, () => []).add(c);
+    }
+    final used = <String>{};
+    for (final suitList in bySuit.values) {
+      suitList.sort((a, b) => a.rank.compareTo(b.rank));
+      var i = 0;
+      while (i < suitList.length) {
+        final run = [suitList[i]];
+        var j = i + 1;
+        while (j < suitList.length && suitList[j].rank == run.last.rank + 1) {
+          run.add(suitList[j]);
+          j++;
+        }
+        if (run.length >= 3) {
+          groups.add(run);
+          used.addAll(run.map((c) => c.id));
+        }
+        i = j;
+      }
+    }
+    final byRank = <int, List<PlayingCardModel>>{};
+    for (final c in pool) {
+      if (used.contains(c.id) || OfflineCards.isWild(c, wildRank)) continue;
+      byRank.putIfAbsent(c.rank, () => []).add(c);
+    }
+    for (final rankList in byRank.values) {
+      final uniqueSuits = <String>{};
+      final set = <PlayingCardModel>[];
+      for (final c in rankList) {
+        if (uniqueSuits.add(c.suit)) set.add(c);
+      }
+      if (set.length >= 3) {
+        groups.add(set);
+        used.addAll(set.map((c) => c.id));
+      }
+    }
+    final left = pool.where((c) => !used.contains(c.id)).toList();
+    if (left.isEmpty) return groups;
+    return null;
+  }
+
+  GameViewState toClientView(String humanId) {
+    return GameViewState(
+      gameId: 'indian_rummy',
+      phase: phase,
+      currentTurnPlayerId: currentTurnPlayerId,
+      myHand: <PlayingCardModel>[...(hands[humanId] ?? const [])],
+      wildCard: wildCard,
+      wildRank: wildRank,
+      closedDeckCount: closedDeck.length,
+      openTopCard: openDeck.isNotEmpty ? openDeck.last : null,
+      myDeadwood: null,
+      players: players
+          .map((p) => GamePlayerSummary(
+                id: p.id,
+                name: p.name,
+                cardCount: (hands[p.id] ?? []).length,
+                dropped: dropped[p.id] == true,
+                ready: true,
+                roundScore: roundScores[p.id] ?? 0,
+                totalScore: totalScores[p.id] ?? 0,
+              ))
+          .toList(),
+      winnerId: winnerId,
+      raw: const {},
+    );
+  }
+}

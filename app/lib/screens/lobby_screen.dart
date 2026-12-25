@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../services/socket_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/game_mode_sheet.dart';
 import '../widgets/rules_sheet.dart';
 import 'settings_screen.dart';
 
@@ -191,7 +192,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                           ? const Color(0xFFFF9F43)
                           : const Color(0xFFC084FC);
               return InkWell(
-                onTap: () => setState(() => _selectedGame = id),
+                onTap: () {
+                  setState(() => _selectedGame = id);
+                  if (id == 'custom') {
+                    _showMsg(s.comingSoon);
+                    return;
+                  }
+                  GameModeSheet.show(context, gameId: id, strings: s);
+                },
                 borderRadius: BorderRadius.circular(18),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
