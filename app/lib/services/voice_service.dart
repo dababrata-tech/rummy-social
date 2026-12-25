@@ -11,32 +11,67 @@ class VoiceService extends ChangeNotifier {
 
   MediaStream? _localStream;
   final Map<String, RTCPeerConnection> _peers = {};
+  final Map<String, MediaStream> _remoteStreams = {};
+  final Map<String, List<RTCIceCandidate>> _pendingCandidates = {};
+  final Set<String> _remoteDescriptionSet = {};
+
   List<Map<String, dynamic>> _iceServers = const [
     {'urls': 'stun:stun.l.google.com:19302'},
     {'urls': 'stun:stun1.l.google.com:19302'},
   ];
 
+  Timer? _speakingTimer;
+  bool _lastSpeaking = false;
+
   bool inCall = false;
+  bool connecting = false;
   bool muted = false;
   bool speakerOn = true;
+  bool turnEnabled = false;
   String? error;
+  String callStatus = 'idle'; // idle | connecting | connected | error
 
   VoiceService(this.socketService) {
     _signalSub = socketService.voiceSignalStream.stream.listen(_handleSignal);
   }
 
+  int get connectedPeerCount => _remoteStreams.length;
+
   Future<bool> joinCall() async {
-    if (inCall) return true;
+    if (inCall || connecting) return inCall;
     error = null;
+    connecting = true;
+    callStatus = 'connecting';
+    notifyListeners();
 
     final micStatus = await Permission.microphone.request();
     if (!micStatus.isGranted) {
+      connecting = false;
+      callStatus = 'error';
       error = 'Microphone permission denied';
       notifyListeners();
       return false;
     }
 
+    // Best-effort Bluetooth connect permission on Android 12+
     try {
+      await Permission.bluetoothConnect.request();
+    } catch (_) {}
+
+    try {
+      if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+        await Helper.setAndroidAudioConfiguration(
+          AndroidAudioConfiguration(
+            manageAudioFocus: true,
+            androidAudioMode: AndroidAudioMode.inCommunication,
+            androidAudioFocusMode: AndroidAudioFocusMode.gain,
+            androidAudioStreamType: AndroidAudioStreamType.voiceCall,
+            androidAudioAttributesUsageType: AndroidAudioAttributesUsageType.voiceCommunication,
+            androidAudioAttributesContentType: AndroidAudioAttributesContentType.speech,
+          ),
+        );
+      }
+
       _localStream = await navigator.mediaDevices.getUserMedia({
         'audio': {
           'echoCancellation': true,
@@ -46,12 +81,10 @@ class VoiceService extends ChangeNotifier {
         'video': false,
       });
 
-      await Helper.setSpeakerphoneOn(speakerOn);
-
       final res = await socketService.emitWithAck('voice:join');
       if (res['ok'] != true) {
         error = res['error']?.toString() ?? 'Could not join call';
-        await leaveCall();
+        await leaveCall(setError: error);
         return false;
       }
 
@@ -60,9 +93,15 @@ class VoiceService extends ChangeNotifier {
             .map((e) => Map<String, dynamic>.from(e as Map))
             .toList();
       }
+      turnEnabled = res['turnEnabled'] == true;
 
       inCall = true;
+      connecting = false;
       muted = false;
+      callStatus = 'connected';
+
+      await Helper.setSpeakerphoneOn(speakerOn);
+      _startSpeakingMonitor();
       notifyListeners();
 
       final existingPeers = (res['peers'] as List<dynamic>? ?? []).cast<String>();
@@ -71,18 +110,55 @@ class VoiceService extends ChangeNotifier {
       }
       return true;
     } catch (e) {
-      error = e.toString();
-      await leaveCall();
+      await leaveCall(setError: e.toString());
       return false;
     }
   }
 
-  Future<void> leaveCall() async {
-    socketService.emitRaw('voice:leave');
+  Future<void> rejoinAfterReconnect() async {
+    if (!inCall) return;
     for (final pc in _peers.values) {
       await pc.close();
     }
     _peers.clear();
+    _remoteStreams.clear();
+    _pendingCandidates.clear();
+    _remoteDescriptionSet.clear();
+
+    final res = await socketService.emitWithAck('voice:join');
+    if (res['ok'] == true) {
+      if (res['iceServers'] is List) {
+        _iceServers = (res['iceServers'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+      }
+      turnEnabled = res['turnEnabled'] == true;
+      final existingPeers = (res['peers'] as List<dynamic>? ?? []).cast<String>();
+      for (final peerId in existingPeers) {
+        await _createOfferToPeer(peerId);
+      }
+      callStatus = 'connected';
+      notifyListeners();
+    }
+  }
+
+  Future<void> leaveCall({String? setError}) async {
+    _speakingTimer?.cancel();
+    _speakingTimer = null;
+    _lastSpeaking = false;
+
+    if (inCall) {
+      socketService.emitRaw('voice:leave');
+    }
+    for (final pc in _peers.values) {
+      try {
+        await pc.close();
+      } catch (_) {}
+    }
+    _peers.clear();
+    _remoteStreams.clear();
+    _pendingCandidates.clear();
+    _remoteDescriptionSet.clear();
 
     if (_localStream != null) {
       for (final track in _localStream!.getTracks()) {
@@ -93,7 +169,10 @@ class VoiceService extends ChangeNotifier {
     }
 
     inCall = false;
+    connecting = false;
     muted = false;
+    error = setError;
+    callStatus = setError != null ? 'error' : 'idle';
     notifyListeners();
   }
 
@@ -103,14 +182,51 @@ class VoiceService extends ChangeNotifier {
     for (final track in _localStream!.getAudioTracks()) {
       track.enabled = !muted;
     }
+    if (muted && _lastSpeaking) {
+      _lastSpeaking = false;
+      socketService.emitRaw('voice:speaking', {'speaking': false});
+    }
     socketService.emitRaw('voice:mute', {'muted': muted});
     notifyListeners();
   }
 
   Future<void> toggleSpeaker() async {
     speakerOn = !speakerOn;
-    await Helper.setSpeakerphoneOn(speakerOn);
+    try {
+      await Helper.setSpeakerphoneOn(speakerOn);
+    } catch (_) {}
     notifyListeners();
+  }
+
+  void _startSpeakingMonitor() {
+    _speakingTimer?.cancel();
+    _speakingTimer = Timer.periodic(const Duration(milliseconds: 450), (_) async {
+      if (!inCall || muted || _peers.isEmpty) {
+        if (_lastSpeaking) {
+          _lastSpeaking = false;
+          socketService.emitRaw('voice:speaking', {'speaking': false});
+        }
+        return;
+      }
+      try {
+        final pc = _peers.values.first;
+        final reports = await pc.getStats();
+        bool speaking = false;
+        for (final r in reports) {
+          if (r.type == 'media-source' || r.values['kind'] == 'audio') {
+            final level = r.values['audioLevel'];
+            if (level is num && level > 0.04) {
+              speaking = true;
+              break;
+            }
+          }
+        }
+        if (speaking != _lastSpeaking) {
+          _lastSpeaking = speaking;
+          socketService.emitRaw('voice:speaking', {'speaking': speaking});
+        }
+      } catch (_) {}
+    });
   }
 
   Future<RTCPeerConnection> _getOrCreatePeer(String peerId) async {
@@ -126,6 +242,26 @@ class VoiceService extends ChangeNotifier {
       }
     }
 
+    pc.onTrack = (RTCTrackEvent event) {
+      if (event.track.kind == 'audio') {
+        event.track.enabled = true;
+        if (event.streams.isNotEmpty) {
+          _remoteStreams[peerId] = event.streams.first;
+        }
+        Helper.setSpeakerphoneOn(speakerOn);
+        notifyListeners();
+      }
+    };
+
+    pc.onAddStream = (MediaStream stream) {
+      for (final track in stream.getAudioTracks()) {
+        track.enabled = true;
+      }
+      _remoteStreams[peerId] = stream;
+      Helper.setSpeakerphoneOn(speakerOn);
+      notifyListeners();
+    };
+
     pc.onIceCandidate = (candidate) {
       if (candidate.candidate != null) {
         socketService.emitRaw('voice:ice-candidate', {
@@ -136,14 +272,48 @@ class VoiceService extends ChangeNotifier {
     };
 
     pc.onConnectionState = (state) {
-      if (state == RTCPeerConnectionState.RTCPeerConnectionStateClosed ||
-          state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
-        _peers.remove(peerId);
+      if (state == RTCPeerConnectionState.RTCPeerConnectionStateConnected) {
+        callStatus = 'connected';
+        error = null;
+        Helper.setSpeakerphoneOn(speakerOn);
+        notifyListeners();
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        error = turnEnabled
+            ? 'Voice connection failed'
+            : 'Voice failed — TURN server needed on mobile data';
+        notifyListeners();
+      } else if (state == RTCPeerConnectionState.RTCPeerConnectionStateClosed) {
+        _removePeer(peerId);
       }
     };
 
     _peers[peerId] = pc;
     return pc;
+  }
+
+  Future<void> _drainPendingCandidates(String peerId, RTCPeerConnection pc) async {
+    final queue = _pendingCandidates.remove(peerId);
+    if (queue == null || queue.isEmpty) return;
+    for (final c in queue) {
+      try {
+        await pc.addCandidate(c);
+      } catch (e) {
+        debugPrint('Queued ICE add error: $e');
+      }
+    }
+  }
+
+  Future<void> _removePeer(String peerId) async {
+    _pendingCandidates.remove(peerId);
+    _remoteDescriptionSet.remove(peerId);
+    _remoteStreams.remove(peerId);
+    final pc = _peers.remove(peerId);
+    if (pc != null) {
+      try {
+        await pc.close();
+      } catch (_) {}
+    }
+    notifyListeners();
   }
 
   Future<void> _createOfferToPeer(String peerId) async {
@@ -160,10 +330,7 @@ class VoiceService extends ChangeNotifier {
     try {
       if (event == 'voice:peer-left') {
         final peerId = data['peerId'] as String?;
-        if (peerId != null && _peers.containsKey(peerId)) {
-          await _peers[peerId]!.close();
-          _peers.remove(peerId);
-        }
+        if (peerId != null) await _removePeer(peerId);
         return;
       }
 
@@ -174,6 +341,9 @@ class VoiceService extends ChangeNotifier {
         await pc.setRemoteDescription(
           RTCSessionDescription(sdpMap['sdp'] as String, sdpMap['type'] as String),
         );
+        _remoteDescriptionSet.add(from);
+        await _drainPendingCandidates(from, pc);
+
         final answer = await pc.createAnswer({'offerToReceiveAudio': true});
         await pc.setLocalDescription(answer);
         socketService.emitRaw('voice:answer', {'to': from, 'sdp': answer.toMap()});
@@ -188,6 +358,8 @@ class VoiceService extends ChangeNotifier {
           await pc.setRemoteDescription(
             RTCSessionDescription(sdpMap['sdp'] as String, sdpMap['type'] as String),
           );
+          _remoteDescriptionSet.add(from);
+          await _drainPendingCandidates(from, pc);
         }
         return;
       }
@@ -195,25 +367,29 @@ class VoiceService extends ChangeNotifier {
       if (event == 'voice:ice-candidate') {
         final from = data['from'] as String;
         final candMap = Map<String, dynamic>.from(data['candidate'] as Map);
+        final candidate = RTCIceCandidate(
+          candMap['candidate'] as String?,
+          candMap['sdpMid'] as String?,
+          candMap['sdpMLineIndex'] as int?,
+        );
         final pc = _peers[from];
-        if (pc != null) {
-          await pc.addCandidate(
-            RTCIceCandidate(
-              candMap['candidate'] as String?,
-              candMap['sdpMid'] as String?,
-              candMap['sdpMLineIndex'] as int?,
-            ),
-          );
+        if (pc == null || !_remoteDescriptionSet.contains(from)) {
+          _pendingCandidates.putIfAbsent(from, () => []).add(candidate);
+          return;
         }
+        await pc.addCandidate(candidate);
       }
     } catch (e) {
       debugPrint('Voice signaling error: $e');
+      error = e.toString();
+      notifyListeners();
     }
   }
 
   @override
   void dispose() {
     _signalSub?.cancel();
+    _speakingTimer?.cancel();
     leaveCall();
     super.dispose();
   }

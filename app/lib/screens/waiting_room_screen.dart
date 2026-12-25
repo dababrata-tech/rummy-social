@@ -7,7 +7,9 @@ import '../services/socket_service.dart';
 import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/chat_sheet.dart';
+import '../widgets/chat_ticker.dart';
 import '../widgets/floating_emoji.dart';
+import '../widgets/rules_sheet.dart';
 import '../widgets/voice_bar.dart';
 
 class WaitingRoomScreen extends StatelessWidget {
@@ -113,12 +115,21 @@ class WaitingRoomScreen extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton(
-                          onPressed: () {
-                            context.read<VoiceService>().leaveCall();
-                            socket.leaveRoom();
-                          },
-                          icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.goldSoft),
+                        Row(
+                          children: [
+                            IconButton(
+                              onPressed: () {
+                                context.read<VoiceService>().leaveCall();
+                                socket.leaveRoom();
+                              },
+                              icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.goldSoft),
+                            ),
+                            IconButton(
+                              onPressed: () => RulesSheet.show(context, strings, gameId: room.gameId),
+                              icon: const Icon(Icons.help_outline_rounded, color: AppTheme.goldSoft),
+                              tooltip: strings.isBn ? 'খেলার নিয়ম' : 'Rules',
+                            ),
+                          ],
                         ),
                         VoiceBar(strings: strings, onOpenChat: () => _openChat(context)),
                       ],
@@ -199,6 +210,13 @@ class WaitingRoomScreen extends StatelessWidget {
                             title: Row(
                               children: [
                                 Text(p.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                if (!p.connected) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    strings.isBn ? '(পুনঃসংযোগ...)' : '(Reconnecting...)',
+                                    style: const TextStyle(fontSize: 11, color: AppTheme.gold),
+                                  ),
+                                ],
                                 if (p.isHost) ...[
                                   const SizedBox(width: 6),
                                   Container(
@@ -252,6 +270,10 @@ class WaitingRoomScreen extends StatelessWidget {
             ),
           ),
           FloatingEmojiOverlay(stream: socket.emojiStream.stream),
+          ChatTickerOverlay(
+            stream: socket.chatMessageStream.stream,
+            onTap: () => _openChat(context),
+          ),
         ],
       ),
     );

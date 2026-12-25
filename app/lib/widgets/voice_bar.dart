@@ -2,24 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../services/socket_service.dart';
+import '../services/sound_service.dart';
 import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
 
 class VoiceBar extends StatelessWidget {
   final AppStrings strings;
   final VoidCallback onOpenChat;
-  final int unreadCount;
 
   const VoiceBar({
     super.key,
     required this.strings,
     required this.onOpenChat,
-    this.unreadCount = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     final voice = context.watch<VoiceService>();
+    final socket = context.watch<SocketService>();
+    final unreadCount = socket.unreadChatCount;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -32,19 +34,34 @@ class VoiceBar extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _pillButton(
-            icon: voice.inCall ? Icons.call_end : Icons.call,
-            label: voice.inCall ? strings.voiceOff : strings.voiceOn,
+            icon: voice.connecting
+                ? Icons.sync
+                : voice.inCall
+                    ? Icons.call_end
+                    : Icons.call,
+            label: voice.connecting
+                ? '...'
+                : voice.inCall
+                    ? strings.voiceOff
+                    : strings.voiceOn,
             color: voice.inCall ? AppTheme.danger : const Color(0xFF16A34A),
-            onTap: () {
+            onTap: () async {
+              context.read<SoundService>().playTap();
               if (voice.inCall) {
-                voice.leaveCall();
+                await voice.leaveCall();
               } else {
-                voice.joinCall();
+                final ok = await voice.joinCall();
+                if (!ok && context.mounted) {
+                  context.read<SoundService>().playError();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(voice.error ?? 'Voice call failed')),
+                  );
+                }
               }
             },
           ),
           if (voice.inCall) ...[
-            const SizedBox(width: 6),
+            const SizedBox(width: 4),
             IconButton(
               onPressed: voice.toggleMute,
               tooltip: voice.muted ? strings.unmute : strings.mute,
@@ -53,7 +70,7 @@ class VoiceBar extends StatelessWidget {
                 color: voice.muted ? AppTheme.danger : AppTheme.goldSoft,
                 size: 20,
               ),
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
               padding: EdgeInsets.zero,
             ),
             IconButton(
@@ -64,7 +81,7 @@ class VoiceBar extends StatelessWidget {
                 color: voice.speakerOn ? AppTheme.gold : AppTheme.textMuted,
                 size: 20,
               ),
-              constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
               padding: EdgeInsets.zero,
             ),
           ],
@@ -73,16 +90,20 @@ class VoiceBar extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               IconButton(
-                onPressed: onOpenChat,
+                onPressed: () {
+                  context.read<SoundService>().playTap();
+                  socket.clearUnreadChat();
+                  onOpenChat();
+                },
                 tooltip: strings.chat,
                 icon: const Icon(Icons.chat_bubble_rounded, color: AppTheme.goldSoft, size: 20),
-                constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
                 padding: EdgeInsets.zero,
               ),
               if (unreadCount > 0)
                 Positioned(
-                  right: 2,
-                  top: 2,
+                  right: 1,
+                  top: 1,
                   child: Container(
                     padding: const EdgeInsets.all(4),
                     decoration: const BoxDecoration(color: AppTheme.danger, shape: BoxShape.circle),

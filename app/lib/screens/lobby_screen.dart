@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../services/socket_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/rules_sheet.dart';
+import 'settings_screen.dart';
 
 class LobbyScreen extends StatefulWidget {
   final AppStrings strings;
@@ -131,21 +133,28 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ),
               ActionChip(
                 avatar: const Icon(Icons.people_rounded, size: 15, color: Color(0xFF4ADE80)),
-                label: Text('$onlineCount ${s.onlineNow}', style: const TextStyle(fontSize: 11)),
+                label: Text('$onlineCount', style: const TextStyle(fontSize: 11)),
                 backgroundColor: Colors.black26,
                 onPressed: widget.onOpenFriendsTab,
               ),
-              const SizedBox(width: 6),
-              TextButton(
-                onPressed: widget.onToggleLang,
-                style: TextButton.styleFrom(
-                  foregroundColor: AppTheme.goldSoft,
-                  minimumSize: Size.zero,
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                  side: BorderSide(color: AppTheme.gold.withValues(alpha: 0.45)),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                ),
-                child: Text(s.isBn ? 'EN' : 'বাংলা', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+              IconButton(
+                onPressed: () => RulesSheet.show(context, s, gameId: _selectedGame),
+                icon: const Icon(Icons.help_outline_rounded, color: AppTheme.goldSoft, size: 22),
+                tooltip: s.isBn ? 'খেলার নিয়ম' : 'Rules',
+                visualDensity: VisualDensity.compact,
+              ),
+              IconButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => SettingsScreen(strings: s, onToggleLang: widget.onToggleLang),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.settings_rounded, color: AppTheme.goldSoft, size: 22),
+                tooltip: s.isBn ? 'সেটিংস' : 'Settings',
+                visualDensity: VisualDensity.compact,
               ),
             ],
           ),

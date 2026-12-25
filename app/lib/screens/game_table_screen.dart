@@ -5,11 +5,15 @@ import '../l10n/app_strings.dart';
 import '../models/card_model.dart';
 import '../models/game_state.dart';
 import '../services/socket_service.dart';
+import '../services/sound_service.dart';
 import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
+import '../utils/card_helpers.dart';
 import '../widgets/chat_sheet.dart';
+import '../widgets/chat_ticker.dart';
 import '../widgets/floating_emoji.dart';
 import '../widgets/playing_card.dart';
+import '../widgets/rules_sheet.dart';
 import '../widgets/voice_bar.dart';
 
 class GameTableScreen extends StatefulWidget {
@@ -22,9 +26,12 @@ class GameTableScreen extends StatefulWidget {
 
 class _GameTableScreenState extends State<GameTableScreen> {
   final Set<String> _selectedIds = {};
-  final List<List<String>> _groups = []; // local card grouping for Indian Rummy declare
+  final List<List<String>> _groups = []; // local card groups for Indian Rummy
+  final List<List<String>> _hazariSlots = [[], [], [], []]; // 3-3-3-4 manual builder
+  int _activeHazariSlot = 0;
 
   void _openChat() {
+    context.read<SocketService>().clearUnreadChat();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -39,22 +46,47 @@ class _GameTableScreenState extends State<GameTableScreen> {
   }
 
   Future<void> _sendAction(SocketService socket, Map<String, dynamic> action) async {
+    final sound = context.read<SoundService>();
+    final type = action['type']?.toString() ?? '';
     final res = await socket.sendGameAction(action);
     if (res['ok'] != true) {
+      sound.playError();
       _toast(res['error']?.toString() ?? 'Action failed');
     } else {
+      if (type.startsWith('draw')) {
+        sound.playDraw();
+      } else if (type == 'discard') {
+        sound.playDiscard();
+      } else if (type == 'next_round') {
+        _groups.clear();
+        for (final s in _hazariSlots) {
+          s.clear();
+        }
+        sound.playDeal();
+      } else {
+        sound.playTap();
+      }
       setState(() => _selectedIds.clear());
     }
   }
 
   void _groupSelectedCards() {
     if (_selectedIds.isEmpty) return;
+    context.read<SoundService>().playTap();
     setState(() {
       for (final g in _groups) {
         g.removeWhere((id) => _selectedIds.contains(id));
       }
       _groups.removeWhere((g) => g.isEmpty);
       _groups.add(_selectedIds.toList());
+      _selectedIds.clear();
+    });
+  }
+
+  void _clearGroups() {
+    context.read<SoundService>().playTap();
+    setState(() {
+      _groups.clear();
       _selectedIds.clear();
     });
   }
@@ -75,6 +107,35 @@ class _GameTableScreenState extends State<GameTableScreen> {
     if (leftovers.isNotEmpty) result.add(leftovers);
     return result;
   }
+
+  void _toggleHazariCard(PlayingCardModel card) {
+    context.read<SoundService>().playTap();
+    setState(() {
+      // Remove if already assigned to any slot
+      for (final slot in _hazariSlots) {
+        if (slot.remove(card.id)) return;
+      }
+      const maxSizes = [3, 3, 3, 4];
+      if (_hazariSlots[_activeHazariSlot].length < maxSizes[_activeHazariSlot]) {
+        _hazariSlots[_activeHazariSlot].add(card.id);
+        // Auto-advance to next incomplete slot
+        if (_hazariSlots[_activeHazariSlot].length >= maxSizes[_activeHazariSlot]) {
+          for (int i = 0; i < 4; i++) {
+            if (_hazariSlots[i].length < maxSizes[i]) {
+              _activeHazariSlot = i;
+              break;
+            }
+          }
+        }
+      }
+    });
+  }
+
+  bool get _hazariReady =>
+      _hazariSlots[0].length == 3 &&
+      _hazariSlots[1].length == 3 &&
+      _hazariSlots[2].length == 3 &&
+      _hazariSlots[3].length == 4;
 
   @override
   Widget build(BuildContext context) {
@@ -105,9 +166,9 @@ class _GameTableScreenState extends State<GameTableScreen> {
             child: SafeArea(
               child: Column(
                 children: [
-                  // Top bar: Exit + Voice + Chat
+                  // Top bar: Exit + Rules + Voice + Chat
                   Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -120,9 +181,10 @@ class _GameTableScreenState extends State<GameTableScreen> {
                               },
                               icon: const Icon(Icons.exit_to_app_rounded, color: AppTheme.goldSoft),
                             ),
-                            Text(
-                              s.gameName(game.gameId),
-                              style: const TextStyle(fontWeight: FontWeight.w800, color: AppTheme.goldSoft),
+                            IconButton(
+                              onPressed: () => RulesSheet.show(context, s, gameId: game.gameId),
+                              icon: const Icon(Icons.help_outline_rounded, color: AppTheme.goldSoft),
+                              tooltip: s.isBn ? 'খেলার নিয়ম' : 'Rules',
                             ),
                           ],
                         ),
@@ -144,18 +206,21 @@ class _GameTableScreenState extends State<GameTableScreen> {
                         final matches = room.players.where((p) => p.id == gp.id);
                         final rp = matches.isNotEmpty ? matches.first : null;
                         final active = game.currentTurnPlayerId == gp.id;
+                        final offline = rp != null && !rp.connected;
                         return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
                             color: Colors.black38,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: rp?.speaking == true
-                                  ? const Color(0xFF4ADE80)
-                                  : active
-                                      ? AppTheme.gold
-                                      : Colors.white12,
-                              width: active || rp?.speaking == true ? 2 : 1,
+                              color: offline
+                                  ? AppTheme.danger
+                                  : rp?.speaking == true
+                                      ? const Color(0xFF4ADE80)
+                                      : active
+                                          ? AppTheme.gold
+                                          : Colors.white12,
+                              width: active || rp?.speaking == true || offline ? 2 : 1,
                             ),
                           ),
                           child: Column(
@@ -180,8 +245,13 @@ class _GameTableScreenState extends State<GameTableScreen> {
                                 ],
                               ),
                               Text(
-                                '${s.score}: ${gp.totalScore} • ${gp.cardCount}🃏',
-                                style: const TextStyle(fontSize: 10, color: AppTheme.textMuted),
+                                offline
+                                    ? (s.isBn ? 'পুনঃসংযোগ হচ্ছে...' : 'Reconnecting...')
+                                    : '${s.score}: ${gp.totalScore} • ${gp.cardCount}🃏',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: offline ? AppTheme.danger : AppTheme.textMuted,
+                                ),
                               ),
                             ],
                           ),
@@ -190,63 +260,37 @@ class _GameTableScreenState extends State<GameTableScreen> {
                     ),
                   ),
 
-                  const Spacer(),
+                  const SizedBox(height: 6),
 
                   // Center table area
-                  if (isRoundOver)
-                    _buildRoundOverCard(socket, game, s)
-                  else if (game.gameId == 'hazari')
-                    _buildHazariCenter(socket, game, s)
-                  else
-                    _buildDeckCenter(socket, game, isMyTurn, s),
-
-                  const Spacer(),
-
-                  // Turn badge & game-specific action bar
-                  if (!isRoundOver) _buildActionBar(socket, game, isMyTurn, s),
-
-                  const SizedBox(height: 8),
-
-                  // Player hand (horizontal fan)
-                  Container(
-                    height: 118,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                    color: Colors.black26,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: game.myHand.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 4),
-                      itemBuilder: (_, i) {
-                        final card = game.myHand[i];
-                        final selected = _selectedIds.contains(card.id);
-                        final isWild = game.gameId == 'indian_rummy' &&
-                            (card.isJoker || (game.wildRank != null && card.rank == game.wildRank));
-                        return Center(
-                          child: PlayingCardWidget(
-                            card: card,
-                            selected: selected,
-                            isWild: isWild,
-                            width: 60,
-                            height: 88,
-                            onTap: () {
-                              setState(() {
-                                if (selected) {
-                                  _selectedIds.remove(card.id);
-                                } else {
-                                  _selectedIds.add(card.id);
-                                }
-                              });
-                            },
-                          ),
-                        );
-                      },
+                  Expanded(
+                    child: Center(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: isRoundOver
+                            ? _buildRoundOverCard(socket, game, s)
+                            : game.gameId == 'hazari'
+                                ? _buildHazariCenter(socket, game, s)
+                                : _buildDeckCenter(socket, game, isMyTurn, s),
+                      ),
                     ),
                   ),
+
+                  // Turn badge & action bar
+                  if (!isRoundOver) _buildActionBar(socket, game, isMyTurn, s),
+                  const SizedBox(height: 6),
+
+                  // Player hand (grouped for Indian Rummy, interactive slots for Hazari)
+                  _buildHandArea(game, s),
                 ],
               ),
             ),
           ),
           FloatingEmojiOverlay(stream: socket.emojiStream.stream),
+          ChatTickerOverlay(
+            stream: socket.chatMessageStream.stream,
+            onTap: _openChat,
+          ),
         ],
       ),
     );
@@ -328,34 +372,254 @@ class _GameTableScreenState extends State<GameTableScreen> {
   }
 
   Widget _buildHazariCenter(SocketService socket, GameViewState game, AppStrings s) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: [
-              Text(
-                s.gameName('hazari'),
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.goldSoft),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                s.isBn
-                    ? 'আপনার ১৩টি কার্ড ৩-৩-৩-৪ গ্রুপে সাজান'
-                    : 'Split your 13 cards into 3-3-3-4 groups',
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.textMuted),
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed: () => _sendAction(socket, {'type': 'auto_arrange'}),
-                icon: const Icon(Icons.auto_awesome_rounded),
-                label: Text(s.autoArrange),
-              ),
-            ],
-          ),
+    final map = {for (final c in game.myHand) c.id: c};
+    const maxSizes = [3, 3, 3, 4];
+
+    return Column(
+      children: [
+        Text(
+          s.isBn ? '৩-৩-৩-৪ গ্রুপে কার্ড ট্যাপ করে সাজান' : 'Tap cards to fill 3-3-3-4 groups',
+          style: const TextStyle(color: AppTheme.goldSoft, fontWeight: FontWeight.bold, fontSize: 13),
         ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: List.generate(4, (slotIdx) {
+            final ids = _hazariSlots[slotIdx];
+            final cards = ids.map((id) => map[id]).whereType<PlayingCardModel>().toList();
+            final active = _activeHazariSlot == slotIdx;
+            final combo = cards.length >= 3 ? CardHelpers.evaluateHazariCombo(cards) : '';
+            return GestureDetector(
+              onTap: () => setState(() => _activeHazariSlot = slotIdx),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.black38,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: active ? AppTheme.gold : Colors.white24,
+                    width: active ? 2 : 1,
+                  ),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      'G${slotIdx + 1} (${cards.length}/${maxSizes[slotIdx]}) ${combo.isNotEmpty ? "• $combo" : ""}',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: active ? AppTheme.gold : AppTheme.goldSoft,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: cards.isEmpty
+                          ? [
+                              Container(
+                                width: 38,
+                                height: 54,
+                                alignment: Alignment.center,
+                                child: const Text('+', style: TextStyle(color: Colors.white38)),
+                              ),
+                            ]
+                          : cards
+                              .map((c) => Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                                    child: PlayingCardWidget(
+                                      card: c,
+                                      width: 38,
+                                      height: 56,
+                                      onTap: () => _toggleHazariCard(c),
+                                    ),
+                                  ))
+                              .toList(),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 8,
+          children: [
+            ElevatedButton(
+              onPressed: _hazariReady
+                  ? () => _sendAction(socket, {
+                        'type': 'submit_arrangement',
+                        'groups': _hazariSlots.map((g) => [...g]).toList(),
+                      })
+                  : null,
+              child: Text(s.isBn ? 'জমা দিন' : 'Submit'),
+            ),
+            OutlinedButton.icon(
+              onPressed: () => _sendAction(socket, {'type': 'auto_arrange'}),
+              style: OutlinedButton.styleFrom(foregroundColor: AppTheme.goldSoft),
+              icon: const Icon(Icons.auto_awesome_rounded, size: 16),
+              label: Text(s.autoArrange),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHandArea(GameViewState game, AppStrings s) {
+    final handMap = {for (final c in game.myHand) c.id: c};
+
+    if (game.gameId == 'hazari') {
+      final usedIds = _hazariSlots.expand((e) => e).toSet();
+      final unassigned = game.myHand.where((c) => !usedIds.contains(c.id)).toList();
+      return Container(
+        height: 112,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        color: Colors.black26,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: unassigned.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 4),
+          itemBuilder: (_, i) {
+            final card = unassigned[i];
+            return Center(
+              child: PlayingCardWidget(
+                card: card,
+                width: 58,
+                height: 86,
+                onTap: () => _toggleHazariCard(card),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    // Indian Rummy with visual group boxes & live badges
+    if (game.gameId == 'indian_rummy' && _groups.isNotEmpty) {
+      final usedIds = <String>{};
+      final displayGroups = <List<PlayingCardModel>>[];
+      for (final g in _groups) {
+        final cards = g.map((id) => handMap[id]).whereType<PlayingCardModel>().toList();
+        if (cards.isNotEmpty) {
+          displayGroups.add(cards);
+          usedIds.addAll(cards.map((c) => c.id));
+        }
+      }
+      final leftovers = game.myHand.where((c) => !usedIds.contains(c.id)).toList();
+      if (leftovers.isNotEmpty) displayGroups.add(leftovers);
+
+      return Container(
+        height: 132,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        color: Colors.black26,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: displayGroups.length,
+          separatorBuilder: (_, __) => const SizedBox(width: 8),
+          itemBuilder: (_, gi) {
+            final grp = displayGroups[gi];
+            final type = CardHelpers.classifyRummyGroup(grp, game.wildRank);
+            final pts = CardHelpers.rummyGroupPoints(grp, game.wildRank);
+            final badgeColor = type == 'pure'
+                ? const Color(0xFF22C55E)
+                : type == 'impure'
+                    ? AppTheme.gold
+                    : type == 'set'
+                        ? const Color(0xFF60A5FA)
+                        : AppTheme.danger;
+            final label = type == 'pure'
+                ? 'Pure ✓'
+                : type == 'impure'
+                    ? 'Impure ✓'
+                    : type == 'set'
+                        ? 'Set ✓'
+                        : '${pts}p';
+
+            return Container(
+              padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
+              decoration: BoxDecoration(
+                color: Colors.black38,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: badgeColor.withValues(alpha: 0.7)),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: badgeColor)),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: grp.map((card) {
+                      final selected = _selectedIds.contains(card.id);
+                      final isWild =
+                          card.isJoker || (game.wildRank != null && card.rank == game.wildRank);
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: PlayingCardWidget(
+                          card: card,
+                          selected: selected,
+                          isWild: isWild,
+                          width: 54,
+                          height: 80,
+                          onTap: () {
+                            context.read<SoundService>().playTap();
+                            setState(() {
+                              if (selected) {
+                                _selectedIds.remove(card.id);
+                              } else {
+                                _selectedIds.add(card.id);
+                              }
+                            });
+                          },
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    // Default horizontal card fan
+    return Container(
+      height: 118,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      color: Colors.black26,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: game.myHand.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 4),
+        itemBuilder: (_, i) {
+          final card = game.myHand[i];
+          final selected = _selectedIds.contains(card.id);
+          final isWild = game.gameId == 'indian_rummy' &&
+              (card.isJoker || (game.wildRank != null && card.rank == game.wildRank));
+          return Center(
+            child: PlayingCardWidget(
+              card: card,
+              selected: selected,
+              isWild: isWild,
+              width: 60,
+              height: 88,
+              onTap: () {
+                context.read<SoundService>().playTap();
+                setState(() {
+                  if (selected) {
+                    _selectedIds.remove(card.id);
+                  } else {
+                    _selectedIds.add(card.id);
+                  }
+                });
+              },
+            ),
+          );
+        },
       ),
     );
   }
@@ -391,6 +655,14 @@ class _GameTableScreenState extends State<GameTableScreen> {
                 onPressed: _groupSelectedCards,
                 style: OutlinedButton.styleFrom(foregroundColor: AppTheme.goldSoft),
                 child: Text(s.group),
+              ),
+              const SizedBox(width: 8),
+            ],
+            if (_groups.isNotEmpty) ...[
+              OutlinedButton(
+                onPressed: _clearGroups,
+                style: OutlinedButton.styleFrom(foregroundColor: AppTheme.textMuted),
+                child: Text(s.isBn ? 'আনগ্রুপ' : 'Ungroup'),
               ),
               const SizedBox(width: 8),
             ],

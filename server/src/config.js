@@ -36,6 +36,23 @@ function hasTurnServer(iceServers) {
   });
 }
 
+function getAppReleaseInfo(env = process.env) {
+  return {
+    versionCode: Number(env.APP_VERSION_CODE) || 2,
+    versionName: env.APP_VERSION_NAME || '1.1.0',
+    apkUrl:
+      env.APP_APK_URL ||
+      'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
+    releaseNotesBn:
+      env.APP_RELEASE_NOTES_BN ||
+      'ভয়েস কল ফিক্স, ২ মিনিটের রিকানেক্ট, গেম সাউন্ড, ইন-অ্যাপ নিয়ম ও আপডেট, সেটিংস মেনু এবং ব্যাকগ্রাউন্ড সাপোর্ট।',
+    releaseNotesEn:
+      env.APP_RELEASE_NOTES_EN ||
+      'Voice call fixes, 2-min reconnect, game sounds, in-app rules & updates, Settings menu, and background support.',
+    forceUpdate: env.APP_FORCE_UPDATE === 'true',
+  };
+}
+
 const ICE_SERVERS = buildIceServers();
 
 module.exports = {
@@ -43,8 +60,10 @@ module.exports = {
   CORS_ORIGIN: process.env.CORS_ORIGIN || '*',
   ICE_SERVERS,
   TURN_ENABLED: hasTurnServer(ICE_SERVERS),
+  RECONNECT_GRACE_MS: Number(process.env.RECONNECT_GRACE_MS) || 120 * 1000,
   buildIceServers,
   hasTurnServer,
+  getAppReleaseInfo,
   MAX_CHAT_HISTORY: 80,
   ROOM_CODE_LENGTH: 6,
   GAMES: {

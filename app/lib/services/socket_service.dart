@@ -9,6 +9,7 @@ import '../config/app_config.dart';
 import '../models/chat_message.dart';
 import '../models/game_state.dart';
 import '../models/user_profile.dart';
+import 'platform_service.dart';
 
 class SocketService extends ChangeNotifier {
   static const _prefServerUrl = 'rummy_server_url';
@@ -18,6 +19,9 @@ class SocketService extends ChangeNotifier {
   bool initialized = false;
   bool connected = false;
   bool searchingQuickMatch = false;
+  bool turnEnabled = false;
+  int unreadChatCount = 0;
+  bool _wasInRoom = false;
 
   String serverUrl = AppConfig.defaultServerUrl;
   String? authToken;
@@ -35,11 +39,47 @@ class SocketService extends ChangeNotifier {
 
   final List<ChatMessage> messages = [];
   final StreamController<EmojiBurst> emojiStream = StreamController.broadcast();
+  final StreamController<ChatMessage> chatMessageStream = StreamController.broadcast();
+  final StreamController<void> reconnectedStream = StreamController.broadcast();
+  final StreamController<String> soundEventStream = StreamController.broadcast();
   final StreamController<Map<String, dynamic>> voiceSignalStream = StreamController.broadcast();
 
-  String? get myId => _socket?.id;
+  String? get myId => currentUser?.id ?? _socket?.id;
   bool get isLoggedIn => currentUser != null && authToken != null;
   int get onlineFriendsCount => friends.where((f) => f.isOnline).length;
+
+  void clearUnreadChat() {
+    if (unreadChatCount == 0) return;
+    unreadChatCount = 0;
+    notifyListeners();
+  }
+
+  Future<void> refreshServerHealth() async {
+    try {
+      final res = await http
+          .get(Uri.parse('$serverUrl/health'))
+          .timeout(const Duration(seconds: 5));
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+        turnEnabled = data['turnEnabled'] == true;
+        notifyListeners();
+      }
+    } catch (_) {}
+  }
+
+  void _syncKeepAlive() {
+    final active = room != null;
+    if (active && !_wasInRoom) {
+      _wasInRoom = true;
+      PlatformService.startKeepAlive(
+        title: 'রামি — ${room!.code}',
+        text: 'খেলা ও ভয়েস কল চালু আছে',
+      );
+    } else if (!active && _wasInRoom) {
+      _wasInRoom = false;
+      PlatformService.stopKeepAlive();
+    }
+  }
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
@@ -57,6 +97,7 @@ class SocketService extends ChangeNotifier {
     if (authToken != null && authToken!.isNotEmpty) {
       await _restoreSession();
     }
+    refreshServerHealth();
     initialized = true;
     notifyListeners();
   }
@@ -211,9 +252,14 @@ class SocketService extends ChangeNotifier {
       connected = true;
       lastError = null;
       if (authToken != null) {
-        emitRaw('auth:attach', {'token': authToken});
+        _socket!.emitWithAck('auth:attach', {'token': authToken}, ack: (resp) {
+          if (resp is Map && resp['reconnected'] == true) {
+            reconnectedStream.add(null);
+          }
+        });
         emitRaw('social:sync');
       }
+      refreshServerHealth();
       notifyListeners();
     });
 
@@ -254,6 +300,7 @@ class SocketService extends ChangeNotifier {
 
     _socket!.on('social:invited', (data) {
       pendingInvite = GameInvite.fromJson(Map<String, dynamic>.from(data as Map));
+      soundEventStream.add('invite');
       notifyListeners();
     });
 
@@ -275,23 +322,38 @@ class SocketService extends ChangeNotifier {
         ..clear()
         ..addAll(room!.chat);
       searchingQuickMatch = false;
+      _syncKeepAlive();
       notifyListeners();
     });
 
     _socket!.on('match:found', (data) {
       room = RoomState.fromJson(Map<String, dynamic>.from(data as Map));
       searchingQuickMatch = false;
+      soundEventStream.add('invite');
+      _syncKeepAlive();
       notifyListeners();
     });
 
     _socket!.on('game:state', (data) {
+      final prevPhase = game?.phase;
       game = GameViewState.fromJson(Map<String, dynamic>.from(data as Map));
+      if (prevPhase == null || prevPhase == 'waiting') {
+        soundEventStream.add('deal');
+      } else if ((game!.phase == 'round_over' || game!.phase == 'match_over') &&
+          prevPhase != game!.phase) {
+        soundEventStream.add('win');
+      }
       notifyListeners();
     });
 
     _socket!.on('chat:message', (data) {
       final msg = ChatMessage.fromJson(Map<String, dynamic>.from(data as Map));
       messages.add(msg);
+      if (msg.senderId != myId) {
+        unreadChatCount += 1;
+        soundEventStream.add('chat');
+      }
+      chatMessageStream.add(msg);
       notifyListeners();
     });
 
@@ -476,7 +538,9 @@ class SocketService extends ChangeNotifier {
     await emitWithAck('room:leave');
     room = null;
     game = null;
+    unreadChatCount = 0;
     messages.clear();
+    _syncKeepAlive();
     notifyListeners();
   }
 
@@ -490,6 +554,9 @@ class SocketService extends ChangeNotifier {
   void dispose() {
     disconnect();
     emojiStream.close();
+    chatMessageStream.close();
+    reconnectedStream.close();
+    soundEventStream.close();
     voiceSignalStream.close();
     super.dispose();
   }

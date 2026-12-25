@@ -5,8 +5,8 @@ import 'package:provider/provider.dart';
 import '../config/app_config.dart';
 import '../l10n/app_strings.dart';
 import '../services/socket_service.dart';
-import '../services/voice_service.dart';
 import '../theme/app_theme.dart';
+import 'settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   final AppStrings strings;
@@ -44,31 +44,11 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _editServer(BuildContext context, SocketService socket) async {
-    final ctrl = TextEditingController(text: socket.serverUrl);
-    await showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppTheme.cardSurface,
-        title: Text(strings.serverUrl),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: ctrl, keyboardType: TextInputType.url),
-            const SizedBox(height: 8),
-            Text(strings.serverTip, style: const TextStyle(fontSize: 12, color: AppTheme.textMuted)),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(strings.cancel)),
-          ElevatedButton(
-            onPressed: () async {
-              await socket.setServerUrl(ctrl.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text(strings.save),
-          ),
-        ],
+  void _openSettings(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SettingsScreen(strings: strings, onToggleLang: onToggleLang),
       ),
     );
   }
@@ -84,11 +64,21 @@ class ProfileScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(
-            s.tabProfile,
-            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                s.tabProfile,
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+              ),
+              IconButton(
+                onPressed: () => _openSettings(context),
+                icon: const Icon(Icons.settings_rounded, color: AppTheme.goldSoft),
+                tooltip: s.isBn ? 'সেটিংস' : 'Settings',
+              ),
+            ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
 
           Card(
             child: Padding(
@@ -166,36 +156,16 @@ class ProfileScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
 
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.language_rounded, color: AppTheme.goldSoft),
-                  title: Text(s.language),
-                  trailing: Text(s.isBn ? 'বাংলা' : 'English', style: const TextStyle(color: AppTheme.goldSoft)),
-                  onTap: onToggleLang,
-                ),
-                const Divider(height: 1, color: Colors.white12),
-                ListTile(
-                  leading: Icon(
-                    Icons.dns_rounded,
-                    color: socket.connected ? const Color(0xFF4ADE80) : AppTheme.danger,
-                  ),
-                  title: Text(s.serverUrl),
-                  subtitle: Text(socket.serverUrl, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
-                  onTap: () => _editServer(context, socket),
-                ),
-                const Divider(height: 1, color: Colors.white12),
-                ListTile(
-                  leading: const Icon(Icons.logout_rounded, color: AppTheme.danger),
-                  title: Text(s.logout, style: const TextStyle(color: AppTheme.danger)),
-                  onTap: () {
-                    context.read<VoiceService>().leaveCall();
-                    socket.logout();
-                  },
-                ),
-              ],
+          OutlinedButton.icon(
+            onPressed: () => _openSettings(context),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppTheme.goldSoft,
+              side: BorderSide(color: AppTheme.gold.withValues(alpha: 0.5)),
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
+            icon: const Icon(Icons.settings_rounded),
+            label: Text(s.isBn ? 'সেটিংস, সাউন্ড ও আপডেট' : 'Settings, Sound & Updates'),
           ),
         ],
       ),

@@ -3,7 +3,14 @@ const express = require('express');
 const cors = require('cors');
 const { Server } = require('socket.io');
 
-const { PORT, CORS_ORIGIN, GAMES, ICE_SERVERS, TURN_ENABLED } = require('./config');
+const {
+  PORT,
+  CORS_ORIGIN,
+  GAMES,
+  ICE_SERVERS,
+  TURN_ENABLED,
+  getAppReleaseInfo,
+} = require('./config');
 const RoomManager = require('./rooms');
 const { createStore } = require('./storeFactory');
 const { hashPassword, verifyPassword, signToken, verifyToken } = require('./auth');
@@ -37,13 +44,17 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'rummy-server',
-    version: '2.1.0',
+    version: '2.2.0',
     storage: store.storageType || 'json',
     turnEnabled: TURN_ENABLED,
     games: Object.values(GAMES),
     activeRooms: roomManager.rooms.size,
     onlineUsers: presence.size,
   });
+});
+
+app.get('/app/version', (_req, res) => {
+  res.json({ ok: true, ...getAppReleaseInfo() });
 });
 
 app.get('/ice-servers', (_req, res) => {
@@ -108,6 +119,8 @@ app.patch('/profile', requireAuth, async (req, res) => {
 const server = http.createServer(app);
 const io = new Server(server, {
   cors: { origin: CORS_ORIGIN },
+  pingInterval: 15000,
+  pingTimeout: 20000,
 });
 
 function emitRoomState(room) {
@@ -121,14 +134,15 @@ async function recordRoundStatsIfOver(room) {
   gs._statsRecorded = true;
 
   for (const player of room.players) {
-    const s = io.sockets.sockets.get(player.id);
-    const userId = s?.data?.userId;
-    if (!userId) continue;
+    const user = await store.findById(player.id);
+    if (!user) continue;
     const won = gs.winnerId === player.id;
     const pts = gs.roundScores?.[player.id] || 0;
-    await store.recordMatchResult(userId, { won, points: pts });
-    const updatedUser = store.sanitizeUser(await store.findById(userId));
-    io.to(player.id).emit('profile:updated', { user: updatedUser });
+    await store.recordMatchResult(player.id, { won, points: pts });
+    if (player.socketId) {
+      const updatedUser = store.sanitizeUser(await store.findById(player.id));
+      io.to(player.socketId).emit('profile:updated', { user: updatedUser });
+    }
   }
 }
 
@@ -136,8 +150,9 @@ async function emitGameViews(room) {
   if (!room.gameState) return;
   await recordRoundStatsIfOver(room);
   for (const player of room.players) {
+    if (!player.socketId) continue;
     const view = roomManager.getGameViewForPlayer(room, player.id);
-    io.to(player.id).emit('game:state', view);
+    io.to(player.socketId).emit('game:state', view);
   }
 }
 
@@ -156,6 +171,18 @@ async function untrackPresence(userId, socketId) {
   }
 }
 
+async function tryReconnectIntoActiveRoom(socket, userId) {
+  const recon = roomManager.reconnectPlayer(userId, socket.id);
+  if (!recon.ok) return false;
+  socket.join(recon.room.code);
+  emitRoomState(recon.room);
+  if (recon.room.status === 'playing' && recon.room.gameState) {
+    const view = roomManager.getGameViewForPlayer(recon.room, userId);
+    socket.emit('game:state', view);
+  }
+  return true;
+}
+
 io.on('connection', async (socket) => {
   registerVoiceSignaling(io, socket, roomManager);
   const social = registerSocialHandlers(io, socket, store, roomManager, presence);
@@ -168,6 +195,7 @@ io.on('connection', async (socket) => {
       if (existing) {
         socket.data.userId = payload.sub;
         trackPresence(payload.sub, socket.id);
+        await tryReconnectIntoActiveRoom(socket, payload.sub);
         await social.emitFriendsListTo(payload.sub);
         await social.notifyFriendsPresence(payload.sub);
       }
@@ -179,8 +207,7 @@ io.on('connection', async (socket) => {
   async function refreshPresenceForRoom(room) {
     if (!room) return;
     for (const p of room.players) {
-      const uid = io.sockets.sockets.get(p.id)?.data?.userId;
-      if (uid) await social.notifyFriendsPresence(uid);
+      if (p.id) await social.notifyFriendsPresence(p.id);
     }
   }
 
@@ -199,10 +226,11 @@ io.on('connection', async (socket) => {
       }
       socket.data.userId = verified.sub;
       trackPresence(verified.sub, socket.id);
+      const reconnected = await tryReconnectIntoActiveRoom(socket, verified.sub);
       await social.emitFriendsListTo(verified.sub);
       await social.notifyFriendsPresence(verified.sub);
       if (typeof ack === 'function') {
-        ack({ ok: true, user: store.sanitizeUser(user) });
+        ack({ ok: true, user: store.sanitizeUser(user), reconnected });
       }
     } catch (err) {
       if (typeof ack === 'function') ack({ ok: false, error: err.message });
@@ -215,6 +243,7 @@ io.on('connection', async (socket) => {
       const res = roomManager.createRoom({
         gameId,
         hostSocketId: socket.id,
+        hostPlayerId: user ? user.id : socket.id,
         hostName: user ? user.displayName : name,
         isPrivate: true,
       });
@@ -239,6 +268,7 @@ io.on('connection', async (socket) => {
       const res = roomManager.joinRoom({
         code,
         socketId: socket.id,
+        playerId: user ? user.id : socket.id,
         playerName: user ? user.displayName : name,
       });
       if (!res.ok) {
@@ -247,6 +277,9 @@ io.on('connection', async (socket) => {
       }
       socket.join(res.room.code);
       emitRoomState(res.room);
+      if (res.room.status === 'playing' && res.room.gameState) {
+        await emitGameViews(res.room);
+      }
       await refreshPresenceForRoom(res.room);
       if (typeof ack === 'function') {
         ack({ ok: true, room: roomManager.getPublicRoomState(res.room) });
@@ -262,6 +295,7 @@ io.on('connection', async (socket) => {
       const res = roomManager.enqueueQuickMatch({
         gameId,
         socketId: socket.id,
+        playerId: user ? user.id : socket.id,
         playerName: user ? user.displayName : name,
       });
       if (!res.ok) {
@@ -271,7 +305,8 @@ io.on('connection', async (socket) => {
 
       if (res.matched && res.room) {
         for (const p of res.room.players) {
-          const s = io.sockets.sockets.get(p.id);
+          if (!p.socketId) continue;
+          const s = io.sockets.sockets.get(p.socketId);
           if (s) s.join(res.room.code);
         }
         io.to(res.room.code).emit('match:found', roomManager.getPublicRoomState(res.room));
@@ -294,13 +329,14 @@ io.on('connection', async (socket) => {
   });
 
   socket.on('room:leave', async (ack) => {
-    const left = roomManager.leaveRoom(socket.id);
+    const uid = socket.data.userId;
+    const left = roomManager.leaveRoom(socket.id, uid);
     if (left) {
       socket.leave(left.code);
-      socket.to(left.code).emit('voice:peer-left', { peerId: socket.id });
+      socket.to(left.code).emit('voice:peer-left', { peerId: left.playerId });
       if (!left.deleted && left.room) emitRoomState(left.room);
     }
-    if (socket.data.userId) await social.notifyFriendsPresence(socket.data.userId);
+    if (uid) await social.notifyFriendsPresence(uid);
     if (typeof ack === 'function') ack({ ok: true });
   });
 
@@ -346,11 +382,11 @@ io.on('connection', async (socket) => {
 
   socket.on('emoji:send', ({ emoji } = {}) => {
     const room = roomManager.getRoomBySocket(socket.id);
-    if (!room || !emoji) return;
-    const player = room.players.find((p) => p.id === socket.id);
+    const player = roomManager.getPlayerBySocket(room, socket.id);
+    if (!room || !player || !emoji) return;
     io.to(room.code).emit('emoji:burst', {
-      senderId: socket.id,
-      senderName: player ? player.name : 'Player',
+      senderId: player.id,
+      senderName: player.name,
       emoji: String(emoji).slice(0, 8),
       timestamp: Date.now(),
     });
@@ -358,10 +394,19 @@ io.on('connection', async (socket) => {
 
   socket.on('disconnect', async () => {
     const uid = socket.data.userId;
-    const left = roomManager.leaveRoom(socket.id);
-    if (left && !left.deleted && left.room) {
-      socket.to(left.code).emit('voice:peer-left', { peerId: socket.id });
-      emitRoomState(left.room);
+    const disc = roomManager.markDisconnected(socket.id, async (outcome) => {
+      if (outcome.room) {
+        io.to(outcome.code).emit('voice:peer-left', { peerId: outcome.playerId });
+        emitRoomState(outcome.room);
+        if (outcome.room.status === 'playing' && outcome.room.gameState) {
+          await emitGameViews(outcome.room);
+        }
+      }
+      if (outcome.playerId) await social.notifyFriendsPresence(outcome.playerId);
+    });
+
+    if (disc && disc.room) {
+      emitRoomState(disc.room);
     }
     if (uid) {
       await untrackPresence(uid, socket.id);
@@ -374,7 +419,7 @@ async function start() {
   await store.init();
   server.listen(PORT, '0.0.0.0', () => {
     console.log(
-      `Rummy server v2.1.0 listening on http://0.0.0.0:${PORT} (storage=${store.storageType}, turn=${TURN_ENABLED})`
+      `Rummy server v2.2.0 listening on http://0.0.0.0:${PORT} (storage=${store.storageType}, turn=${TURN_ENABLED})`
     );
   });
 }
