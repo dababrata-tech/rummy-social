@@ -14,10 +14,16 @@ services:
         generateValue: true
       - key: DATA_DIR
         value: /app/data
+      # Persistent PostgreSQL (Supabase / Neon / Render Postgres) — set in Render Dashboard:
+      # - key: DATABASE_URL
+      #   sync: false
       # Optional TURN server for WebRTC voice calls on mobile data:
-      # - key: TURN_URL
-      #   value: turn:your-turn-server:3478
+      # - key: TURN_URLS
+      #   sync: false
       # - key: TURN_USERNAME
-      #   value: your_user
+      #   sync: false
       # - key: TURN_CREDENTIAL
-      #   value: your_pass
+      #   sync: false
+      # Or full JSON array (e.g. from Metered.ca):
+      # - key: ICE_SERVERS_JSON
+      #   sync: false

@@ -1,36 +1,41 @@
-# অনলাইনে সার্ভার ডিপ্লয় গাইড (Render — ফ্রি ২৪/৭)
+# অনলাইনে সার্ভার, স্থায়ী ডাটাবেস (Supabase/Postgres) ও TURN সেটআপ গাইড
 
-আপনার পিসি বন্ধ থাকলেও যাতে পৃথিবীর যেকোনো জায়গা থেকে বন্ধুদের সাথে খেলতে ও ভয়েস কল করতে পারেন:
+আপনার সার্ভার ইতিমধ্যেই Render-এ লাইভ:
+`https://rummy-social-server.onrender.com/health`
 
-## ধাপ ১: GitHub-এ কোড আপলোড করুন
-```bash
-cd /Users/dev/.gemini/antigravity/scratch/rummy
-git init
-git add .
-git commit -m "Rummy v2 social card game"
-```
-GitHub-এ একটি নতুন রিপোজিটরি বানিয়ে এই প্রজেক্টটি পুশ করুন।
+---
 
-## ধাপ ২: Render-এ ডিপ্লয় করুন (ফ্রি)
-1. [render.com](https://render.com)-এ গিয়ে GitHub দিয়ে লগইন করুন।
-2. **New + → Blueprint** নির্বাচন করে আপনার রিপোজিটরি বেছে নিন।
-3. `render.yaml` অটো ডিটেক্ট হবে → **Apply** ক্লিক করুন।
-4. ২–৩ মিনিটের মধ্যে একটি স্থায়ী লিংক পাবেন, যেমন:
-   `https://rummy-social-server.onrender.com`
-5. ব্রাউজারে `https://rummy-social-server.onrender.com/health` খুলে `"ok": true` দেখলেই চালু!
+## ১. স্থায়ী ডাটাবেস যুক্ত করুন (Supabase — ফ্রি, ডাটা কখনো হারাবে না!)
+ফ্রি Render-এ সার্ভার রিস্টার্ট হলে `store.json` মুছে যায়। **Supabase (PostgreSQL)** যুক্ত করলে ইউজার, বন্ধু, ফ্রেন্ড রিকোয়েস্ট, DM ও স্কোর চিরস্থায়ীভাবে সেভ থাকবে:
 
-> **টিপস**: ফ্রি Render সার্ভিসে ১৫ মিনিট কোনো ট্রাফিক না থাকলে স্লিপ মোডে যায় (প্রথমবার খুলতে ~৩০ সেকেন্ড লাগে)। প্রোফাইল ও বন্ধুদের ডাটা রিস্টার্টের পরেও স্থায়ী রাখতে **Render Persistent Disk** (`/app/data`) বা **Supabase/Postgres** যুক্ত করতে পারেন।
+1. [supabase.com](https://supabase.com)-এ গিয়ে GitHub দিয়ে লগইন করুন → **New Project** বানান।
+2. প্রজেক্ট তৈরি হলে উপরে **Connect** → **Session pooler** (IPv4 compatible) → কানেকশন স্ট্রিং কপি করুন (যেমন `postgresql://postgres.xxxx:PASSWORD@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres`)।
+3. **Render Dashboard** → `rummy-social-server` → **Environment** → নতুন Variable যোগ করুন:
+   - **Key**: `DATABASE_URL`
+   - **Value**: কপি করা Supabase কানেকশন স্ট্রিং
+4. **Save Changes** দিন — সার্ভার অটো রিস্টার্ট হয়ে টেবিলগুলো নিজেই তৈরি করে নেবে (`server/src/schema.sql`)!
+5. যাচাই করুন: `https://rummy-social-server.onrender.com/health` খুললে `"storage": "postgres"` দেখতে পাবেন!
 
-## ধাপ ৩: APK-তে স্থায়ী লিংক বসান
-১. `app/lib/config/app_config.dart`-এ `defaultServerUrl`-এর মান আপনার Render `https://...` লিংক দিন।
-২. আবার বিল্ড করুন:
+> বিকল্প: যেকোনো PostgreSQL (`Neon`, `Railway Postgres`, `Render Postgres`) এর `DATABASE_URL` একইভাবে কাজ করবে।
+
+---
+
+## ২. মোবাইল ডেটায় ভয়েস কল (TURN সার্ভার — ফ্রি অপশন)
+একই Wi-Fi ছাড়া ভিন্ন মোবাইল ডেটায় `WebRTC` ভয়েস কল যেন সবসময় কানেক্ট হয়:
+
+1. [metered.ca](https://www.metered.ca/tools/openrelay/) (বা Cloudflare Calls)-এ ফ্রি অ্যাকাউন্ট বানিয়ে TURN credentials নিন।
+2. **Render Dashboard** → `rummy-social-server` → **Environment**-এ যোগ করুন:
+   - `TURN_URLS` (কমা দিয়ে একাধিক দিতে পারেন, যেমন `turn:a.relay.metered.ca:80,turns:a.relay.metered.ca:443`)
+   - `TURN_USERNAME`
+   - `TURN_CREDENTIAL`
+   *(অথবা সরাসরি পুরো JSON অ্যারে `ICE_SERVERS_JSON` হিসেবে দিতে পারেন।)*
+3. **Save Changes** দিলে `/health`-এ `"turnEnabled": true` দেখাবে এবং অ্যাপের ভয়েস কল স্বয়ংক্রিয়ভাবে TURN ব্যবহার করবে!
+
+---
+
+## ৩. নতুন Android APK তৈরি (সার্ভার URL বদলালে)
+১. `app/lib/config/app_config.dart`-এ `defaultServerUrl` আপডেট করুন।
+২. বিল্ড করুন:
    ```bash
-   cd app && flutter build apk --release
+   cd app && flutter build apk --debug
    ```
-এবার এই APK যেকোনো বন্ধুকে পাঠালেই সরাসরি লগইন, বন্ধু অ্যাড, অনলাইন স্ট্যাটাস, গেম ইনভাইট, চ্যাট ও ভয়েস কল কাজ করবে!
-
-## মোবাইল ডেটায় ভয়েস কল আরও ভালো করতে (ঐচ্ছিক TURN)
-ভিন্ন Wi-Fi / মোবাইল ডেটায় WebRTC কলের জন্য একটি ফ্রি TURN সার্ভার (যেমন Metered.ca বা Cloudflare Calls) নিয়ে Render-এর Environment Variables-এ যোগ করুন:
-- `TURN_URL`
-- `TURN_USERNAME`
-- `TURN_CREDENTIAL`
