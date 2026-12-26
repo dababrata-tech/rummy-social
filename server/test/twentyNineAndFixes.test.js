@@ -153,4 +153,9 @@ test('Indian Rummy G (all-runs) declare doubles loser open-card penalty & 250 bu
   assert.deepEqual(state.bustedPlayerIds, ['l']);
   assert.equal(state.matchWinnerId, 'w');
   assert.ok(state.declarationInfo.revealedHands.l.length === 5);
+  assert.ok(Array.isArray(state.declarationInfo.revealedGroups.l));
+  assert.ok(state.declarationInfo.revealedGroups.l.length >= 2);
+  const loserView = indianRummy.getClientView(state, 'l');
+  assert.ok(loserView.revealedGroups && Array.isArray(loserView.revealedGroups.l));
+  assert.ok(Array.isArray(loserView.revealedGroups.w));
 });

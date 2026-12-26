@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 6,
-    versionName: env.APP_VERSION_NAME || '1.5.0',
+    versionCode: Number(env.APP_VERSION_CODE) || 7,
+    versionName: env.APP_VERSION_NAME || '1.6.0',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'নতুন রামি নিয়ম: শুধু খোলা কার্ডের পয়েন্ট, ২৫০ পয়েন্টে ম্যাচ শেষ, G (কালার রান) ডিক্লেয়ারে ডাবল (×2) পয়েন্ট, খেলা শেষে সবার কার্ড দেখা এবং প্রফেশনাল নিয়ম গাইড!',
+      'কার্ড চেপে ধরে ডানে-বামে সাজানো, সবার শেষ কার্ড গ্রুপ অনুযায়ী দেখা (পয়েন্টসহ) এবং ফোনের নেভিগেশন বাটনের ওভারল্যাপ ফিক্স!',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'New Rummy rules: ungrouped cards only, 250-pt match bust, G (all-runs) x2 double penalty, view all players’ cards after round, and pro Rules guide!',
+      'Drag-and-drop card reordering, grouped View All Cards with exact scored breakdown, and Android navigation bar SafeArea fixes!',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }

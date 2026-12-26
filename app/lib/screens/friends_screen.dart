@@ -339,62 +339,65 @@ class _DirectChatSheetState extends State<_DirectChatSheet> {
           color: AppTheme.cardSurface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
         ),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Text(widget.friend.user.avatar, style: const TextStyle(fontSize: 22)),
-                const SizedBox(width: 8),
-                Text(
-                  widget.friend.user.displayName,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.goldSoft),
-                ),
-              ],
-            ),
-            const Divider(color: Colors.white12, height: 18),
-            Expanded(
-              child: ListView.builder(
-                itemCount: thread.length,
-                itemBuilder: (_, i) {
-                  final m = thread[i];
-                  final isMe = m.fromId == myId;
-                  return Align(
-                    alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
-                    child: Container(
-                      margin: const EdgeInsets.symmetric(vertical: 3),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: isMe ? AppTheme.feltLight : Colors.black38,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(m.text),
-                    ),
-                  );
-                },
+        child: SafeArea(
+          top: false,
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Text(widget.friend.user.avatar, style: const TextStyle(fontSize: 22)),
+                  const SizedBox(width: 8),
+                  Text(
+                    widget.friend.user.displayName,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.goldSoft),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _ctrl,
-                    onSubmitted: (_) => _send(socket),
-                    decoration: InputDecoration(
-                      hintText: widget.strings.typeMessage,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              const Divider(color: Colors.white12, height: 18),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: thread.length,
+                  itemBuilder: (_, i) {
+                    final m = thread[i];
+                    final isMe = m.fromId == myId;
+                    return Align(
+                      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+                      child: Container(
+                        margin: const EdgeInsets.symmetric(vertical: 3),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: isMe ? AppTheme.feltLight : Colors.black38,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(m.text),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _ctrl,
+                      onSubmitted: (_) => _send(socket),
+                      decoration: InputDecoration(
+                        hintText: widget.strings.typeMessage,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                IconButton.filled(
-                  onPressed: () => _send(socket),
-                  style: IconButton.styleFrom(backgroundColor: AppTheme.gold, foregroundColor: AppTheme.feltDark),
-                  icon: const Icon(Icons.send_rounded),
-                ),
-              ],
-            ),
-          ],
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed: () => _send(socket),
+                    style: IconButton.styleFrom(backgroundColor: AppTheme.gold, foregroundColor: AppTheme.feltDark),
+                    icon: const Icon(Icons.send_rounded),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

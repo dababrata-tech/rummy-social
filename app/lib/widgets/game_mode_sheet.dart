@@ -112,46 +112,49 @@ class _GameModeSheetState extends State<GameModeSheet> {
 
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.68,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)),
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              s.gameName(widget.gameId),
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.crimson),
-            ),
-            const SizedBox(height: 12),
-            SegmentedButton<int>(
-              segments: [
-                ButtonSegment(
-                  value: 0,
-                  icon: const Icon(Icons.group_add_rounded, size: 18),
-                  label: Text(bn ? 'ইনভাইট (অনলাইন)' : 'Invite (Online)'),
-                ),
-                ButtonSegment(
-                  value: 1,
-                  icon: const Icon(Icons.smart_toy_rounded, size: 18),
-                  label: Text(bn ? 'অফলাইন (বট)' : 'Offline (Bots)'),
-                ),
-              ],
-              selected: {_tab},
-              onSelectionChanged: (v) => setState(() => _tab = v.first),
-            ),
-            const SizedBox(height: 14),
-            Expanded(
-              child: _tab == 0 ? _buildInviteTab(bn, s) : _buildOfflineTab(bn),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                s.gameName(widget.gameId),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.crimson),
+              ),
+              const SizedBox(height: 12),
+              SegmentedButton<int>(
+                segments: [
+                  ButtonSegment(
+                    value: 0,
+                    icon: const Icon(Icons.group_add_rounded, size: 18),
+                    label: Text(bn ? 'ইনভাইট (অনলাইন)' : 'Invite (Online)'),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    icon: const Icon(Icons.smart_toy_rounded, size: 18),
+                    label: Text(bn ? 'অফলাইন (বট)' : 'Offline (Bots)'),
+                  ),
+                ],
+                selected: {_tab},
+                onSelectionChanged: (v) => setState(() => _tab = v.first),
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: _tab == 0 ? _buildInviteTab(bn, s) : _buildOfflineTab(bn),
+              ),
+            ],
+          ),
         ),
       ),
     );

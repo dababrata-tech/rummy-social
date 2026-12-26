@@ -91,13 +91,16 @@ class RulesSheet extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: TabBarView(
-                children: [
-                  _buildIndianRummy(bn),
-                  _buildGinRummy(bn),
-                  _buildHazari(bn),
-                  _buildTwentyNine(bn),
-                ],
+              child: SafeArea(
+                top: false,
+                child: TabBarView(
+                  children: [
+                    _buildIndianRummy(bn),
+                    _buildGinRummy(bn),
+                    _buildHazari(bn),
+                    _buildTwentyNine(bn),
+                  ],
+                ),
               ),
             ),
           ],
@@ -108,7 +111,7 @@ class RulesSheet extends StatelessWidget {
 
   Widget _buildIndianRummy(bool bn) {
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: bn
           ? [
               _stepCard(
@@ -172,7 +175,7 @@ class RulesSheet extends StatelessWidget {
 
   Widget _buildGinRummy(bool bn) {
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: bn
           ? [
               _stepCard('1', 'লক্ষ্য ও কার্ড', '২ জন খেলোয়াড়, ১০টি করে কার্ড (জোকার নেই)। Set (একই মানের ৩–৪টি) ও Run (একই চিহ্নের পরপর ৩+; A শুধু নিচে A-2-3) বানিয়ে Deadwood কমান।'),
@@ -203,7 +206,7 @@ class RulesSheet extends StatelessWidget {
 
   Widget _buildHazari(bool bn) {
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: bn
           ? [
               _stepCard('1', 'গ্রুপ সাজানো (৩-৩-৩-৪)', '৪ জন, ১৩টি করে কার্ড। গ্রুপ ১ ≥ গ্রুপ ২ ≥ গ্রুপ ৩ (৩টি করে) এবং বাকি ৪টি গ্রুপ ৪-এ থাকে।'),
@@ -228,7 +231,7 @@ class RulesSheet extends StatelessWidget {
 
   Widget _buildTwentyNine(bool bn) {
     return ListView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 24),
       children: bn
           ? [
               _stepCard('1', 'টিম ও বিডিং', '৪ জন (২ বনাম ২ টিম: ১ ও ৩ টিম A, ২ ও ৪ টিম B)। প্রথমে ৪টি কার্ড দিয়ে বিড হয় (১৬–২৮ বা Pass)। সর্বোচ্চ বিডার গোপনে ট্রাম্প/রং বেছে নিলে বাকি ৪টি কার্ড দেওয়া হয়।'),

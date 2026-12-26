@@ -70,8 +70,8 @@ test('RoomManager timeout auto-drops in Indian Rummy and auto-arranges in Hazari
 
 test('getAppReleaseInfo returns default and env-overridden metadata', () => {
   const def = getAppReleaseInfo({});
-  assert.equal(def.versionCode, 6);
-  assert.equal(def.versionName, '1.5.0');
+  assert.equal(def.versionCode, 7);
+  assert.equal(def.versionName, '1.6.0');
   assert.ok(def.apkUrl.includes('releases/latest/download'));
 
   const custom = getAppReleaseInfo({

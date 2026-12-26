@@ -253,6 +253,25 @@ function isAllRunsDeclare(groups, wildRank) {
   return hasPure;
 }
 
+function chooseBestGroupSet(clientGroups, autoGroups, hand, wildRank) {
+  function unmeldedPts(groups) {
+    if (!Array.isArray(groups) || groups.length === 0) return Infinity;
+    let pts = 0;
+    for (const g of groups) {
+      if (classifyGroup(g, wildRank) === 'invalid') {
+        pts += g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
+      }
+    }
+    return pts;
+  }
+  const cPts = unmeldedPts(clientGroups);
+  const aPts = unmeldedPts(autoGroups);
+  if (cPts <= aPts && Array.isArray(clientGroups) && clientGroups.length > 0) {
+    return clientGroups;
+  }
+  return Array.isArray(autoGroups) ? autoGroups : [hand];
+}
+
 function calculateLoserPenalty(groups, hand, wildRank, { multiplier = 1 } = {}) {
   const rawAll = () =>
     Math.min(
@@ -366,14 +385,21 @@ function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}, { isG
   state.isGDeclare = Boolean(isGDeclare);
   const multiplier = isGDeclare ? 2 : 1;
 
+  const revealedGroups = {};
   for (const p of state.players) {
     if (p.id === winnerId) {
       state.roundScores[p.id] = 0;
+      revealedGroups[p.id] = declaredGroupsByPlayer[p.id] || autoPartitionHand(state.hands[p.id], state.wildRank);
     } else if (state.dropped[p.id]) {
       // Dropped players keep their assigned drop/wrong-show penalty
+      revealedGroups[p.id] = autoPartitionHand(state.hands[p.id], state.wildRank);
     } else {
+      const autoGroups = autoPartitionHand(state.hands[p.id], state.wildRank);
+      const clientGroups = declaredGroupsByPlayer[p.id];
+      const chosenGroups = chooseBestGroupSet(clientGroups, autoGroups, state.hands[p.id], state.wildRank);
+      revealedGroups[p.id] = chosenGroups;
       const penalty = calculateLoserPenalty(
-        declaredGroupsByPlayer[p.id],
+        chosenGroups,
         state.hands[p.id],
         state.wildRank,
         { multiplier }
@@ -407,6 +433,7 @@ function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}, { isG
     isGDeclare: state.isGDeclare,
     multiplier,
     revealedHands: { ...state.hands },
+    revealedGroups,
   };
 }
 
@@ -580,6 +607,10 @@ function getClientView(state, playerId) {
     revealedHands:
       state.phase === 'round_over' || state.phase === 'match_over'
         ? state.hands
+        : null,
+    revealedGroups:
+      state.phase === 'round_over' || state.phase === 'match_over'
+        ? (state.declarationInfo ? state.declarationInfo.revealedGroups : null)
         : null,
     lastAction: state.lastAction,
     declarationInfo: state.declarationInfo,

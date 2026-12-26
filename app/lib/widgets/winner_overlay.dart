@@ -5,6 +5,7 @@ import '../l10n/app_strings.dart';
 import '../models/card_model.dart';
 import '../models/game_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/card_helpers.dart';
 import 'playing_card.dart';
 
 class _ConfettiPiece {
@@ -33,6 +34,7 @@ class WinnerCelebrationCard extends StatefulWidget {
   final GameViewState game;
   final AppStrings strings;
   final String? myId;
+  final List<List<PlayingCardModel>>? myArrangedGroups;
   final VoidCallback onNextRound;
 
   const WinnerCelebrationCard({
@@ -40,6 +42,7 @@ class WinnerCelebrationCard extends StatefulWidget {
     required this.game,
     required this.strings,
     required this.myId,
+    this.myArrangedGroups,
     required this.onNextRound,
   });
 
@@ -118,9 +121,41 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
     return result;
   }
 
+  Map<String, List<List<PlayingCardModel>>> _extractRevealedGroups() {
+    final result = <String, List<List<PlayingCardModel>>>{};
+    dynamic rawGroups = widget.game.raw['revealedGroups'];
+    if (rawGroups == null && widget.game.raw['declarationInfo'] is Map) {
+      rawGroups = (widget.game.raw['declarationInfo'] as Map)['revealedGroups'];
+    }
+    if (rawGroups is Map) {
+      rawGroups.forEach((key, value) {
+        if (value is List) {
+          final parsed = <List<PlayingCardModel>>[];
+          for (final g in value) {
+            if (g is List) {
+              parsed.add(
+                g.map((e) => PlayingCardModel.fromJson(Map<String, dynamic>.from(e as Map))).toList(),
+              );
+            }
+          }
+          if (parsed.isNotEmpty) result[key.toString()] = parsed;
+        }
+      });
+    }
+    // Always honor my exact local arranged groups when viewing my own hand!
+    if (widget.myId != null &&
+        widget.myArrangedGroups != null &&
+        widget.myArrangedGroups!.isNotEmpty) {
+      result[widget.myId!] = widget.myArrangedGroups!;
+    }
+    return result;
+  }
+
   void _showAllCardsSheet(BuildContext context, Map<String, List<PlayingCardModel>> hands) {
     final s = widget.strings;
     final wildRank = widget.game.wildRank;
+    final revealedGroups = _extractRevealedGroups();
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -128,88 +163,147 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => SizedBox(
-        height: MediaQuery.of(context).size.height * 0.72,
-        child: Column(
-          children: [
-            const SizedBox(height: 10),
-            Container(
-              width: 42,
-              height: 4,
-              decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2)),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              s.isBn ? '🃏 সবার শেষ কার্ড' : '🃏 All Players’ Final Cards',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppTheme.crimson),
-            ),
-            const Divider(height: 20),
-            Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
-                itemCount: widget.game.players.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) {
-                  final p = widget.game.players[i];
-                  final cards = hands[p.id] ?? [];
-                  final isWin = p.id == widget.game.winnerId;
-                  return Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: isWin ? const Color(0xFFFFF8E1) : AppTheme.ivory,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: isWin ? AppTheme.gold : AppTheme.crimson.withValues(alpha: 0.2),
-                        width: isWin ? 1.8 : 1,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: SizedBox(
+          height: MediaQuery.of(context).size.height * 0.75,
+          child: Column(
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2)),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                s.isBn ? '🃏 সবার শেষ কার্ড (গ্রুপ অনুযায়ী)' : '🃏 All Players’ Cards (Grouped)',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppTheme.crimson),
+              ),
+              const Divider(height: 18),
+              Expanded(
+                child: ListView.separated(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                  itemCount: widget.game.players.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) {
+                    final p = widget.game.players[i];
+                    final groups = revealedGroups[p.id];
+                    final cards = hands[p.id] ?? [];
+                    final isWin = p.id == widget.game.winnerId;
+                    return Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isWin ? const Color(0xFFFFF8E1) : AppTheme.ivory,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: isWin ? AppTheme.gold : AppTheme.crimson.withValues(alpha: 0.2),
+                          width: isWin ? 1.8 : 1,
+                        ),
                       ),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                '${isWin ? "👑 " : ""}${p.name}${p.id == widget.myId ? " (You)" : ""}',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  color: isWin ? AppTheme.crimson : AppTheme.ink,
+                                ),
+                              ),
+                              Text(
+                                '+${p.roundScore} (${s.score}: ${p.totalScore})',
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.inkMuted),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          if (groups != null && groups.isNotEmpty && widget.game.gameId == 'indian_rummy')
+                            SizedBox(
+                              height: 92,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: groups.length,
+                                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                itemBuilder: (_, gi) {
+                                  final grp = groups[gi];
+                                  final type = CardHelpers.classifyRummyGroup(grp, wildRank);
+                                  final pts = CardHelpers.rummyGroupPoints(grp, wildRank);
+                                  final badgeColor = type == 'pure'
+                                      ? const Color(0xFF15803D)
+                                      : type == 'impure'
+                                          ? const Color(0xFFB45309)
+                                          : type == 'set'
+                                              ? const Color(0xFF1D4ED8)
+                                              : AppTheme.crimson;
+                                  final label = type == 'pure'
+                                      ? 'Pure ✓'
+                                      : type == 'impure'
+                                          ? 'Impure ✓'
+                                          : type == 'set'
+                                              ? 'Set ✓'
+                                              : (s.isBn ? 'খোলা ${pts}p' : 'Open ${pts}p');
+                                  return Container(
+                                    padding: const EdgeInsets.fromLTRB(5, 3, 5, 4),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: badgeColor, width: 1.2),
+                                    ),
+                                    child: Column(
+                                      children: [
+                                        Text(
+                                          label,
+                                          style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w800, color: badgeColor),
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: grp.map((c) {
+                                            final isWild = c.isJoker || (wildRank != null && c.rank == wildRank);
+                                            return Padding(
+                                              padding: const EdgeInsets.symmetric(horizontal: 1.5),
+                                              child: PlayingCardWidget(card: c, isWild: isWild, width: 42, height: 60),
+                                            );
+                                          }).toList(),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              ),
+                            )
+                          else if (cards.isEmpty)
                             Text(
-                              '${isWin ? "👑 " : ""}${p.name}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w900,
-                                color: isWin ? AppTheme.crimson : AppTheme.ink,
+                              s.isBn ? 'কার্ড পাওয়া যায়নি' : 'No cards available',
+                              style: const TextStyle(fontSize: 12, color: AppTheme.inkMuted),
+                            )
+                          else
+                            SizedBox(
+                              height: 68,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: cards.length,
+                                separatorBuilder: (_, __) => const SizedBox(width: 4),
+                                itemBuilder: (_, ci) {
+                                  final c = cards[ci];
+                                  final isWild = widget.game.gameId == 'indian_rummy' &&
+                                      (c.isJoker || (wildRank != null && c.rank == wildRank));
+                                  return PlayingCardWidget(card: c, isWild: isWild, width: 44, height: 64);
+                                },
                               ),
                             ),
-                            Text(
-                              '+${p.roundScore} (${s.score}: ${p.totalScore})',
-                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.inkMuted),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        if (cards.isEmpty)
-                          Text(
-                            s.isBn ? 'কার্ড পাওয়া যায়নি' : 'No cards available',
-                            style: const TextStyle(fontSize: 12, color: AppTheme.inkMuted),
-                          )
-                        else
-                          SizedBox(
-                            height: 68,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: cards.length,
-                              separatorBuilder: (_, __) => const SizedBox(width: 4),
-                              itemBuilder: (_, ci) {
-                                final c = cards[ci];
-                                final isWild = widget.game.gameId == 'indian_rummy' &&
-                                    (c.isJoker || (wildRank != null && c.rank == wildRank));
-                                return PlayingCardWidget(card: c, isWild: isWild, width: 44, height: 64);
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                  );
-                },
+                        ],
+                      ),
+                    );
+                  },
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

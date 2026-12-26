@@ -29,9 +29,37 @@ class GameTableScreen extends StatefulWidget {
 
 class _GameTableScreenState extends State<GameTableScreen> {
   final Set<String> _selectedIds = {};
+  final List<String> _cardOrder = []; // stable drag-reordered card sequence
   final List<List<String>> _groups = []; // local card groups for Indian Rummy
   final List<List<String>> _hazariSlots = [[], [], [], []]; // 3-3-3-4 manual builder
   int _activeHazariSlot = 0;
+
+  List<PlayingCardModel> _orderedHand(List<PlayingCardModel> hand) {
+    final map = {for (final c in hand) c.id: c};
+    _cardOrder.removeWhere((id) => !map.containsKey(id));
+    for (final c in hand) {
+      if (!_cardOrder.contains(c.id)) _cardOrder.add(c.id);
+    }
+    return _cardOrder.map((id) => map[id]!).toList();
+  }
+
+  List<List<PlayingCardModel>> _resolveMyLocalGroups(List<PlayingCardModel> hand) {
+    if (_groups.isEmpty) return const [];
+    final map = {for (final c in hand) c.id: c};
+    final used = <String>{};
+    final result = <List<PlayingCardModel>>[];
+    for (final g in _groups) {
+      final cards = g.map((id) => map[id]).whereType<PlayingCardModel>().toList();
+      if (cards.isNotEmpty) {
+        result.add(cards);
+        used.addAll(cards.map((c) => c.id));
+      }
+    }
+    final ordered = _orderedHand(hand);
+    final leftovers = ordered.where((c) => !used.contains(c.id)).toList();
+    if (leftovers.isNotEmpty) result.add(leftovers);
+    return result;
+  }
 
   void _openChat() {
     context.read<SocketService>().clearUnreadChat();
@@ -64,6 +92,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
         sound.playDiscard();
       } else if (type == 'next_round') {
         _groups.clear();
+        _cardOrder.clear();
         for (final s in _hazariSlots) {
           s.clear();
         }
@@ -332,6 +361,9 @@ class _GameTableScreenState extends State<GameTableScreen> {
                                 game: game,
                                 strings: s,
                                 myId: myId,
+                                myArrangedGroups: game.gameId == 'indian_rummy'
+                                    ? _resolveMyLocalGroups(game.myHand)
+                                    : null,
                                 onNextRound: () => _sendAction(socket, {'type': 'next_round'}),
                               )
                             : game.gameId == 'hazari'
@@ -722,12 +754,12 @@ class _GameTableScreenState extends State<GameTableScreen> {
           usedIds.addAll(cards.map((c) => c.id));
         }
       }
-      final leftovers = game.myHand.where((c) => !usedIds.contains(c.id)).toList();
+      final leftovers = _orderedHand(game.myHand).where((c) => !usedIds.contains(c.id)).toList();
       if (leftovers.isNotEmpty) displayGroups.add(leftovers);
 
       return Container(
-        height: 132,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        height: 138,
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
         color: Colors.black26,
         child: ListView.separated(
           scrollDirection: Axis.horizontal,
@@ -794,33 +826,69 @@ class _GameTableScreenState extends State<GameTableScreen> {
                     ],
                   ),
                   const SizedBox(height: 4),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: grp.map((card) {
-                      final selected = _selectedIds.contains(card.id);
-                      final isWild =
-                          card.isJoker || (game.wildRank != null && card.rank == game.wildRank);
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: PlayingCardWidget(
-                          card: card,
-                          selected: selected,
-                          isWild: isWild,
-                          width: 54,
-                          height: 80,
-                          onTap: () {
-                            context.read<SoundService>().playTap();
-                            setState(() {
-                              if (selected) {
-                                _selectedIds.remove(card.id);
-                              } else {
-                                _selectedIds.add(card.id);
-                              }
-                            });
-                          },
-                        ),
-                      );
-                    }).toList(),
+                  SizedBox(
+                    height: 88,
+                    width: grp.length * 58.0,
+                    child: ReorderableListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      buildDefaultDragHandles: false,
+                      proxyDecorator: (child, _, __) => Material(
+                        color: Colors.transparent,
+                        child: Transform.scale(scale: 1.06, child: child),
+                      ),
+                      itemCount: grp.length,
+                      onReorder: (oldIdx, newIdx) {
+                        if (newIdx > oldIdx) newIdx -= 1;
+                        context.read<SoundService>().playTap();
+                        setState(() {
+                          if (!isUngroupedBucket) {
+                            final moved = _groups[gi].removeAt(oldIdx);
+                            _groups[gi].insert(newIdx, moved);
+                          } else {
+                            final movedCard = grp[oldIdx];
+                            final targetCard = grp[newIdx];
+                            final fromPos = _cardOrder.indexOf(movedCard.id);
+                            final toPos = _cardOrder.indexOf(targetCard.id);
+                            if (fromPos != -1 && toPos != -1) {
+                              _cardOrder.removeAt(fromPos);
+                              _cardOrder.insert(toPos, movedCard.id);
+                            }
+                          }
+                        });
+                      },
+                      itemBuilder: (_, ci) {
+                        final card = grp[ci];
+                        final selected = _selectedIds.contains(card.id);
+                        final isWild =
+                            card.isJoker || (game.wildRank != null && card.rank == game.wildRank);
+                        return ReorderableDelayedDragStartListener(
+                          key: ValueKey('grp_${gi}_${card.id}'),
+                          index: ci,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: Center(
+                              child: PlayingCardWidget(
+                                card: card,
+                                selected: selected,
+                                isWild: isWild,
+                                width: 54,
+                                height: 80,
+                                onTap: () {
+                                  context.read<SoundService>().playTap();
+                                  setState(() {
+                                    if (selected) {
+                                      _selectedIds.remove(card.id);
+                                    } else {
+                                      _selectedIds.add(card.id);
+                                    }
+                                  });
+                                },
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ],
               ),
@@ -830,37 +898,57 @@ class _GameTableScreenState extends State<GameTableScreen> {
       );
     }
 
-    // Default horizontal card fan
+    // Default horizontal card fan with long-press drag left/right reordering!
+    final ordered = _orderedHand(game.myHand);
     return Container(
-      height: 118,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+      height: 124,
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
       color: Colors.black26,
-      child: ListView.separated(
+      child: ReorderableListView.builder(
         scrollDirection: Axis.horizontal,
-        itemCount: game.myHand.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 4),
+        buildDefaultDragHandles: false,
+        proxyDecorator: (child, _, __) => Material(
+          color: Colors.transparent,
+          child: Transform.scale(scale: 1.07, child: child),
+        ),
+        itemCount: ordered.length,
+        onReorder: (oldIdx, newIdx) {
+          if (newIdx > oldIdx) newIdx -= 1;
+          context.read<SoundService>().playTap();
+          setState(() {
+            final moved = _cardOrder.removeAt(oldIdx);
+            _cardOrder.insert(newIdx, moved);
+          });
+        },
         itemBuilder: (_, i) {
-          final card = game.myHand[i];
+          final card = ordered[i];
           final selected = _selectedIds.contains(card.id);
           final isWild = game.gameId == 'indian_rummy' &&
               (card.isJoker || (game.wildRank != null && card.rank == game.wildRank));
-          return Center(
-            child: PlayingCardWidget(
-              card: card,
-              selected: selected,
-              isWild: isWild,
-              width: 60,
-              height: 88,
-              onTap: () {
-                context.read<SoundService>().playTap();
-                setState(() {
-                  if (selected) {
-                    _selectedIds.remove(card.id);
-                  } else {
-                    _selectedIds.add(card.id);
-                  }
-                });
-              },
+          return ReorderableDelayedDragStartListener(
+            key: ValueKey('hand_${card.id}'),
+            index: i,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 2),
+              child: Center(
+                child: PlayingCardWidget(
+                  card: card,
+                  selected: selected,
+                  isWild: isWild,
+                  width: 60,
+                  height: 88,
+                  onTap: () {
+                    context.read<SoundService>().playTap();
+                    setState(() {
+                      if (selected) {
+                        _selectedIds.remove(card.id);
+                      } else {
+                        _selectedIds.add(card.id);
+                      }
+                    });
+                  },
+                ),
+              ),
             ),
           );
         },

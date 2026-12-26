@@ -179,17 +179,25 @@ class OfflineIndianRummyEngine {
     return groups;
   }
 
-  void _finishRound(String winId, {bool isG = false}) {
+  Map<String, List<List<PlayingCardModel>>> lastRevealedGroups = {};
+
+  void _finishRound(String winId, {bool isG = false, List<List<PlayingCardModel>>? winnerGroups}) {
     winnerId = winId;
     isGDeclare = isG;
     final multiplier = isG ? 2 : 1;
+    lastRevealedGroups = {};
 
     for (final p in players) {
+      final hand = hands[p.id] ?? [];
+      final grouped = _tryAutoGroupPartial(hand);
       if (p.id == winId) {
         roundScores[p.id] = 0;
+        lastRevealedGroups[p.id] = winnerGroups ?? grouped;
       } else if (dropped[p.id] != true) {
-        final hand = hands[p.id] ?? [];
+        lastRevealedGroups[p.id] = grouped;
         roundScores[p.id] = _calculateLoserPenalty(hand, multiplier: multiplier);
+      } else {
+        lastRevealedGroups[p.id] = grouped;
       }
       totalScores[p.id] = (totalScores[p.id] ?? 0) + (roundScores[p.id] ?? 0);
     }
@@ -299,7 +307,7 @@ class OfflineIndianRummyEngine {
 
       if (valid) {
         openDeck.add(finish);
-        _finishRound(playerId, isG: _isAllRunsDeclare(winningGroups));
+        _finishRound(playerId, isG: _isAllRunsDeclare(winningGroups), winnerGroups: winningGroups);
       } else {
         openDeck.add(finish);
         dropped[playerId] = true;
@@ -471,6 +479,21 @@ class OfflineIndianRummyEngine {
                             'rank': c.rank,
                             'isJoker': c.isJoker,
                           })
+                      .toList(),
+              }
+            : null,
+        'revealedGroups': (phase == 'round_over' || phase == 'match_over')
+            ? {
+                for (final entry in lastRevealedGroups.entries)
+                  entry.key: entry.value
+                      .map((grp) => grp
+                          .map((c) => {
+                                'id': c.id,
+                                'suit': c.suit,
+                                'rank': c.rank,
+                                'isJoker': c.isJoker,
+                              })
+                          .toList())
                       .toList(),
               }
             : null,

@@ -135,9 +135,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ),
       body: Container(
         color: AppTheme.ivory,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+        child: SafeArea(
+          top: false,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            children: [
             Card(
               child: Column(
                 children: [
@@ -242,6 +244,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
           ],
         ),
+      ),
       ),
     );
   }

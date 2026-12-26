@@ -36,51 +36,54 @@ class WaitingRoomScreen extends StatelessWidget {
       ),
       builder: (ctx) {
         final onlineFriends = socket.friends.where((f) => f.isOnline).toList();
-        return Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                strings.inviteFriends,
-                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.goldSoft),
-              ),
-              const SizedBox(height: 12),
-              if (onlineFriends.isEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 20),
-                  child: Text(
-                    strings.isBn ? 'এখন কোনো বন্ধু অনলাইনে নেই' : 'No friends online right now',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: AppTheme.textMuted),
-                  ),
-                )
-              else
-                ...onlineFriends.map(
-                  (f) => ListTile(
-                    leading: Text(f.user.avatar, style: const TextStyle(fontSize: 24)),
-                    title: Text(f.user.displayName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(f.user.playerTag, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
-                    trailing: ElevatedButton(
-                      onPressed: () async {
-                        final res = await socket.inviteFriend(f.user.id);
-                        if (ctx.mounted) {
-                          Navigator.pop(ctx);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                res['ok'] == true ? strings.inviteSent : (res['error']?.toString() ?? 'Failed'),
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  strings.inviteFriends,
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.goldSoft),
+                ),
+                const SizedBox(height: 12),
+                if (onlineFriends.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      strings.isBn ? 'এখন কোনো বন্ধু অনলাইনে নেই' : 'No friends online right now',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppTheme.textMuted),
+                    ),
+                  )
+                else
+                  ...onlineFriends.map(
+                    (f) => ListTile(
+                      leading: Text(f.user.avatar, style: const TextStyle(fontSize: 24)),
+                      title: Text(f.user.displayName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      subtitle: Text(f.user.playerTag, style: const TextStyle(fontSize: 11, color: AppTheme.textMuted)),
+                      trailing: ElevatedButton(
+                        onPressed: () async {
+                          final res = await socket.inviteFriend(f.user.id);
+                          if (ctx.mounted) {
+                            Navigator.pop(ctx);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  res['ok'] == true ? strings.inviteSent : (res['error']?.toString() ?? 'Failed'),
+                                ),
                               ),
-                            ),
-                          );
-                        }
-                      },
-                      child: Text(strings.invite),
+                            );
+                          }
+                        },
+                        child: Text(strings.invite),
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         );
       },
