@@ -25,6 +25,7 @@ class OfflineIndianRummyEngine {
   Map<String, int> turnCounts = {};
   Map<String, int> roundScores = {};
   Map<String, int> totalScores = {};
+  Map<String, List<List<String>>> playerGroupIds = {};
   String? winnerId;
   String? matchWinnerId;
   List<String> bustedPlayerIds = [];
@@ -37,6 +38,7 @@ class OfflineIndianRummyEngine {
     dropped = {};
     turnCounts = {};
     roundScores = {};
+    playerGroupIds = {};
     if (resetTotals) totalScores = {};
 
     for (final p in players) {
@@ -115,21 +117,67 @@ class OfflineIndianRummyEngine {
     return hasPure;
   }
 
-  int _calculateLoserPenalty(List<PlayingCardModel> hand, {int multiplier = 1}) {
-    final fallback = hand.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
-    final cappedFallback = fallback > 80 ? 80 : fallback;
-    final auto = _tryAutoGroupPartial(hand);
-    // NEW RULE: ONLY ungrouped / open (invalid) cards count!
-    var unmelded = 0;
-    for (final g in auto) {
-      final t = CardHelpers.classifyRummyGroup(g, wildRank);
-      if (t == 'invalid') {
-        unmelded += g.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+  Map<String, List<List<PlayingCardModel>>> lastRevealedGroups = {};
+  Map<String, Map<String, dynamic>> lastRevealedGroupMeta = {};
+
+  ({List<List<PlayingCardModel>> groups, int ungroupedIndex}) _resolveSavedGroupsWithMeta(
+    List<PlayingCardModel> hand,
+    List<List<String>>? savedIds,
+  ) {
+    if (savedIds == null || savedIds.isEmpty) {
+      return (
+        groups: hand.isNotEmpty ? [<PlayingCardModel>[...hand]] : <List<PlayingCardModel>>[],
+        ungroupedIndex: hand.isNotEmpty ? 0 : -1,
+      );
+    }
+    final byId = {for (final c in hand) c.id: c};
+    final used = <String>{};
+    final result = <List<PlayingCardModel>>[];
+    for (final grpIds in savedIds) {
+      final grp = <PlayingCardModel>[];
+      for (final id in grpIds) {
+        final c = byId[id];
+        if (c != null && used.add(id)) grp.add(c);
+      }
+      if (grp.isNotEmpty) result.add(grp);
+    }
+    final left = hand.where((c) => !used.contains(c.id)).toList();
+    var ungroupedIdx = -1;
+    if (left.isNotEmpty) {
+      ungroupedIdx = result.length;
+      result.add(left);
+    }
+    return (groups: result, ungroupedIndex: ungroupedIdx);
+  }
+
+  ({List<String> types, List<int> points, int totalInvalidPoints}) _evaluateGroups(
+    List<List<PlayingCardModel>> groups, {
+    int ungroupedIndex = -1,
+  }) {
+    final types = <String>[];
+    final points = <int>[];
+    var totalInvalid = 0;
+    for (var i = 0; i < groups.length; i++) {
+      final g = groups[i];
+      if (i == ungroupedIndex) {
+        final pts = g.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+        types.add('ungrouped');
+        points.add(pts);
+        totalInvalid += pts;
+      } else {
+        final t = CardHelpers.classifyRummyGroup(g, wildRank);
+        if (t == 'pure' || t == 'impure' || t == 'set') {
+          types.add(t);
+          points.add(0);
+        } else {
+          final pts = g.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+          types.add('invalid');
+          points.add(pts);
+          totalInvalid += pts;
+        }
       }
     }
-    final base = unmelded > 80 ? 80 : unmelded;
-    final chosen = base < cappedFallback ? base : cappedFallback;
-    return chosen * multiplier;
+    return (types: types, points: points, totalInvalidPoints: totalInvalid);
   }
 
   List<List<PlayingCardModel>> _tryAutoGroupPartial(List<PlayingCardModel> cards) {
@@ -179,25 +227,43 @@ class OfflineIndianRummyEngine {
     return groups;
   }
 
-  Map<String, List<List<PlayingCardModel>>> lastRevealedGroups = {};
-
   void _finishRound(String winId, {bool isG = false, List<List<PlayingCardModel>>? winnerGroups}) {
     winnerId = winId;
     isGDeclare = isG;
     final multiplier = isG ? 2 : 1;
     lastRevealedGroups = {};
+    lastRevealedGroupMeta = {};
 
     for (final p in players) {
       final hand = hands[p.id] ?? [];
-      final grouped = _tryAutoGroupPartial(hand);
       if (p.id == winId) {
         roundScores[p.id] = 0;
-        lastRevealedGroups[p.id] = winnerGroups ?? grouped;
+        final res = winnerGroups != null
+            ? (groups: winnerGroups, ungroupedIndex: -1)
+            : p.isBot
+                ? (groups: _tryAutoGroupPartial(hand), ungroupedIndex: -1)
+                : _resolveSavedGroupsWithMeta(hand, playerGroupIds[p.id]);
+        final evalRes = _evaluateGroups(res.groups, ungroupedIndex: res.ungroupedIndex);
+        lastRevealedGroups[p.id] = res.groups;
+        lastRevealedGroupMeta[p.id] = {'types': evalRes.types, 'points': evalRes.points};
       } else if (dropped[p.id] != true) {
-        lastRevealedGroups[p.id] = grouped;
-        roundScores[p.id] = _calculateLoserPenalty(hand, multiplier: multiplier);
+        // Human loser: STRICTLY use the exact groups they arranged (even if wrong/invalid or ungrouped)!
+        // Bot loser: bots have no drag UI so score strictly from their exact shown groups.
+        final res = p.isBot
+            ? (groups: _tryAutoGroupPartial(hand), ungroupedIndex: -1)
+            : _resolveSavedGroupsWithMeta(hand, playerGroupIds[p.id]);
+        final evalRes = _evaluateGroups(res.groups, ungroupedIndex: res.ungroupedIndex);
+        lastRevealedGroups[p.id] = res.groups;
+        lastRevealedGroupMeta[p.id] = {'types': evalRes.types, 'points': evalRes.points};
+        final capped = evalRes.totalInvalidPoints > 80 ? 80 : evalRes.totalInvalidPoints;
+        roundScores[p.id] = capped * multiplier;
       } else {
-        lastRevealedGroups[p.id] = grouped;
+        final res = p.isBot
+            ? (groups: _tryAutoGroupPartial(hand), ungroupedIndex: -1)
+            : _resolveSavedGroupsWithMeta(hand, playerGroupIds[p.id]);
+        final evalRes = _evaluateGroups(res.groups, ungroupedIndex: res.ungroupedIndex);
+        lastRevealedGroups[p.id] = res.groups;
+        lastRevealedGroupMeta[p.id] = {'types': evalRes.types, 'points': evalRes.points};
       }
       totalScores[p.id] = (totalScores[p.id] ?? 0) + (roundScores[p.id] ?? 0);
     }
@@ -225,6 +291,26 @@ class OfflineIndianRummyEngine {
         return {'ok': true};
       }
       return {'ok': false, 'error': 'Round is over'};
+    }
+
+    // Non-turn silent sync for human player's exact arranged groups
+    if (type == 'sync_groups') {
+      if (dropped[playerId] == true) return {'ok': false, 'error': 'Already dropped'};
+      final raw = (action['groups'] as List<dynamic>? ?? []);
+      final validIds = (hands[playerId] ?? []).map((c) => c.id).toSet();
+      final used = <String>{};
+      final sanitized = <List<String>>[];
+      for (final g in raw) {
+        if (g is! List) continue;
+        final clean = <String>[];
+        for (final rawId in g) {
+          final id = rawId?.toString() ?? '';
+          if (id.isNotEmpty && validIds.contains(id) && used.add(id)) clean.add(id);
+        }
+        if (clean.isNotEmpty) sanitized.add(clean);
+      }
+      playerGroupIds[playerId] = sanitized;
+      return {'ok': true, 'silent': true};
     }
 
     if (currentTurnPlayerId != playerId) {
@@ -309,6 +395,7 @@ class OfflineIndianRummyEngine {
         openDeck.add(finish);
         _finishRound(playerId, isG: _isAllRunsDeclare(winningGroups), winnerGroups: winningGroups);
       } else {
+        playerGroupIds[playerId] = resolved.map((g) => g.map((c) => c.id).toList()).toList();
         openDeck.add(finish);
         dropped[playerId] = true;
         roundScores[playerId] = 80;
@@ -496,6 +583,9 @@ class OfflineIndianRummyEngine {
                           .toList())
                       .toList(),
               }
+            : null,
+        'revealedGroupMeta': (phase == 'round_over' || phase == 'match_over')
+            ? lastRevealedGroupMeta
             : null,
       },
     );

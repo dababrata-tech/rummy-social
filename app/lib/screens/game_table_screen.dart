@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -33,6 +34,36 @@ class _GameTableScreenState extends State<GameTableScreen> {
   final List<List<String>> _groups = []; // local card groups for Indian Rummy
   final List<List<String>> _hazariSlots = [[], [], [], []]; // 3-3-3-4 manual builder
   int _activeHazariSlot = 0;
+  StreamSubscription<void>? _reconnectSub;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.isOffline) {
+      final socket = context.read<SocketService>();
+      _reconnectSub = socket.reconnectedStream.stream.listen((_) {
+        if (mounted && _groups.isNotEmpty) _syncGroupsNow(socket);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _reconnectSub?.cancel();
+    super.dispose();
+  }
+
+  void _syncGroupsNow(SocketService socket) {
+    final payload = _groups.map((g) => List<String>.from(g)).toList();
+    if (widget.isOffline) {
+      context.read<OfflineGameController>().sendAction({
+        'type': 'sync_groups',
+        'groups': payload,
+      });
+    } else {
+      socket.syncRummyGroups(payload);
+    }
+  }
 
   List<PlayingCardModel> _orderedHand(List<PlayingCardModel> hand) {
     final map = {for (final c in hand) c.id: c};
@@ -115,6 +146,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
       _groups.add(_selectedIds.toList());
       _selectedIds.clear();
     });
+    _syncGroupsNow(context.read<SocketService>());
   }
 
   void _clearGroups() {
@@ -123,6 +155,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
       _groups.clear();
       _selectedIds.clear();
     });
+    _syncGroupsNow(context.read<SocketService>());
   }
 
   void _moveSelectedToGroup(int groupIndex) {
@@ -140,6 +173,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
       _groups.removeWhere((g) => g.isEmpty);
       _selectedIds.clear();
     });
+    _syncGroupsNow(context.read<SocketService>());
   }
 
   void _removeSelectedFromGroups() {
@@ -152,6 +186,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
       _groups.removeWhere((g) => g.isEmpty);
       _selectedIds.clear();
     });
+    _syncGroupsNow(context.read<SocketService>());
   }
 
   bool get _hasSelectedInGroup {
@@ -855,6 +890,9 @@ class _GameTableScreenState extends State<GameTableScreen> {
                             }
                           }
                         });
+                        if (!isUngroupedBucket) {
+                          _syncGroupsNow(context.read<SocketService>());
+                        }
                       },
                       itemBuilder: (_, ci) {
                         final card = grp[ci];

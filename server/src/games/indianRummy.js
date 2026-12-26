@@ -253,49 +253,107 @@ function isAllRunsDeclare(groups, wildRank) {
   return hasPure;
 }
 
-function chooseBestGroupSet(clientGroups, autoGroups, hand, wildRank) {
-  function unmeldedPts(groups) {
-    if (!Array.isArray(groups) || groups.length === 0) return Infinity;
-    let pts = 0;
-    for (const g of groups) {
-      if (classifyGroup(g, wildRank) === 'invalid') {
-        pts += g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
+function resolvePlayerSavedGroups(hand, savedGroupIds) {
+  if (!Array.isArray(savedGroupIds) || savedGroupIds.length === 0) {
+    return {
+      groups: hand.length > 0 ? [[...hand]] : [],
+      ungroupedIndex: hand.length > 0 ? 0 : -1,
+    };
+  }
+  const map = new Map(hand.map((c) => [c.id, c]));
+  const used = new Set();
+  const resolved = [];
+
+  for (const ids of savedGroupIds) {
+    if (!Array.isArray(ids) || ids.length === 0) continue;
+    const grp = [];
+    for (const id of ids) {
+      if (map.has(id) && !used.has(id)) {
+        used.add(id);
+        grp.push(map.get(id));
       }
     }
-    return pts;
+    if (grp.length > 0) resolved.push(grp);
   }
-  const cPts = unmeldedPts(clientGroups);
-  const aPts = unmeldedPts(autoGroups);
-  if (cPts <= aPts && Array.isArray(clientGroups) && clientGroups.length > 0) {
-    return clientGroups;
+
+  const leftovers = hand.filter((c) => !used.has(c.id));
+  let ungroupedIndex = -1;
+  if (leftovers.length > 0) {
+    ungroupedIndex = resolved.length;
+    resolved.push(leftovers);
   }
-  return Array.isArray(autoGroups) ? autoGroups : [hand];
+  return { groups: resolved, ungroupedIndex };
+}
+
+function evaluateResolvedGroups(groups, wildRank, ungroupedIndex = -1) {
+  const types = [];
+  const points = [];
+  let totalInvalidPoints = 0;
+
+  for (let i = 0; i < groups.length; i += 1) {
+    const g = groups[i];
+    if (i === ungroupedIndex) {
+      const pts = g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
+      types.push('ungrouped');
+      points.push(pts);
+      totalInvalidPoints += pts;
+    } else {
+      const t = classifyGroup(g, wildRank);
+      if (t === 'pure_sequence') {
+        types.push('pure');
+        points.push(0);
+      } else if (t === 'impure_sequence') {
+        types.push('impure');
+        points.push(0);
+      } else if (t === 'set') {
+        types.push('set');
+        points.push(0);
+      } else {
+        const pts = g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
+        types.push('invalid');
+        points.push(pts);
+        totalInvalidPoints += pts;
+      }
+    }
+  }
+  return { types, points, totalInvalidPoints };
+}
+
+function sanitizeGroupIds(hand, rawGroups) {
+  if (!Array.isArray(rawGroups)) return [];
+  const validIds = new Set(hand.map((c) => c.id));
+  const used = new Set();
+  const sanitized = [];
+
+  for (const grp of rawGroups.slice(0, 15)) {
+    if (!Array.isArray(grp)) continue;
+    const clean = [];
+    for (const rawId of grp) {
+      const id = typeof rawId === 'string' ? rawId : '';
+      if (id && validIds.has(id) && !used.has(id)) {
+        used.add(id);
+        clean.push(id);
+      }
+    }
+    if (clean.length > 0) sanitized.push(clean);
+  }
+  return sanitized;
+}
+
+function calculateExactGroupsPenalty(groups, wildRank, { multiplier = 1, ungroupedIndex = -1 } = {}) {
+  const evalRes = evaluateResolvedGroups(groups, wildRank, ungroupedIndex);
+  return Math.min(80, evalRes.totalInvalidPoints) * multiplier;
 }
 
 function calculateLoserPenalty(groups, hand, wildRank, { multiplier = 1 } = {}) {
-  const rawAll = () =>
-    Math.min(
-      80,
-      hand.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0)
-    );
-
-  const candidateList = [];
-  if (Array.isArray(groups) && groups.length > 0) candidateList.push(groups);
-  candidateList.push(autoPartitionHand(hand, wildRank));
-
-  // New rule: ONLY ungrouped / open (invalid) cards count — whether or not pure sequence is complete
-  let best = rawAll();
-  for (const cand of candidateList) {
-    let unmeldedPoints = 0;
-    for (const g of cand) {
-      const type = classifyGroup(g, wildRank);
-      if (type === 'invalid') {
-        unmeldedPoints += g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
-      }
-    }
-    best = Math.min(best, Math.min(80, unmeldedPoints));
-  }
-  return best * multiplier;
+  // Strictly score ONLY from the player's actual arranged groups (never auto-optimize!).
+  const effectiveGroups =
+    Array.isArray(groups) && groups.length > 0
+      ? groups
+      : hand.length > 0
+        ? [hand]
+        : [];
+  return calculateExactGroupsPenalty(effectiveGroups, wildRank, { multiplier });
 }
 
 function resolveGroupsFromIds(hand, groupIds) {
@@ -370,6 +428,7 @@ function createInitialState(players, existingTotals = {}) {
     turnCounts,
     roundScores,
     totalScores,
+    playerGroups: {},
     bustScore: MATCH_BUST_SCORE,
     winnerId: null,
     matchWinnerId: null,
@@ -386,25 +445,33 @@ function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}, { isG
   const multiplier = isGDeclare ? 2 : 1;
 
   const revealedGroups = {};
+  const revealedGroupMeta = {};
+  const savedMap = state.playerGroups || {};
   for (const p of state.players) {
+    const hand = state.hands[p.id] || [];
     if (p.id === winnerId) {
       state.roundScores[p.id] = 0;
-      revealedGroups[p.id] = declaredGroupsByPlayer[p.id] || autoPartitionHand(state.hands[p.id], state.wildRank);
+      const winResolved = declaredGroupsByPlayer[p.id]
+        ? { groups: declaredGroupsByPlayer[p.id], ungroupedIndex: -1 }
+        : resolvePlayerSavedGroups(hand, savedMap[p.id]);
+      revealedGroups[p.id] = winResolved.groups;
+      const meta = evaluateResolvedGroups(winResolved.groups, state.wildRank, winResolved.ungroupedIndex);
+      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points };
     } else if (state.dropped[p.id]) {
-      // Dropped players keep their assigned drop/wrong-show penalty
-      revealedGroups[p.id] = autoPartitionHand(state.hands[p.id], state.wildRank);
+      // Dropped players keep their fixed drop/wrong-show penalty,
+      // and everyone sees the exact groups they had arranged.
+      const resolved = resolvePlayerSavedGroups(hand, savedMap[p.id]);
+      revealedGroups[p.id] = resolved.groups;
+      const meta = evaluateResolvedGroups(resolved.groups, state.wildRank, resolved.ungroupedIndex);
+      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points };
     } else {
-      const autoGroups = autoPartitionHand(state.hands[p.id], state.wildRank);
-      const clientGroups = declaredGroupsByPlayer[p.id];
-      const chosenGroups = chooseBestGroupSet(clientGroups, autoGroups, state.hands[p.id], state.wildRank);
-      revealedGroups[p.id] = chosenGroups;
-      const penalty = calculateLoserPenalty(
-        chosenGroups,
-        state.hands[p.id],
-        state.wildRank,
-        { multiplier }
-      );
-      state.roundScores[p.id] = penalty;
+      // STRICT RULE: Losers are scored ONLY from the exact groups they built
+      // (even if wrong/invalid or left ungrouped), and ALL players see those exact groups.
+      const resolved = resolvePlayerSavedGroups(hand, savedMap[p.id]);
+      const meta = evaluateResolvedGroups(resolved.groups, state.wildRank, resolved.ungroupedIndex);
+      revealedGroups[p.id] = resolved.groups;
+      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points };
+      state.roundScores[p.id] = Math.min(80, meta.totalInvalidPoints) * multiplier;
     }
     state.totalScores[p.id] += state.roundScores[p.id];
   }
@@ -434,6 +501,7 @@ function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}, { isG
     multiplier,
     revealedHands: { ...state.hands },
     revealedGroups,
+    revealedGroupMeta,
   };
 }
 
@@ -444,6 +512,17 @@ function handleAction(state, playerId, action) {
       return { ok: true, state: createInitialState(state.players, totals) };
     }
     return { ok: false, error: 'Round is already over' };
+  }
+
+  // Non-turn silent sync so every player's exact arranged groups are always stored server-side.
+  if (action.type === 'sync_groups') {
+    if (state.dropped[playerId]) {
+      return { ok: false, error: 'You have already dropped' };
+    }
+    const hand = state.hands[playerId] || [];
+    if (!state.playerGroups) state.playerGroups = {};
+    state.playerGroups[playerId] = sanitizeGroupIds(hand, action.groups);
+    return { ok: true, state, silent: true };
   }
 
   const currentPlayer = state.players[state.currentTurnIndex];
@@ -561,6 +640,9 @@ function handleAction(state, playerId, action) {
     }
 
     // Wrong show penalty: 80 points & player is dropped from this round
+    // Save their attempted groups so everyone sees what they submitted.
+    if (!state.playerGroups) state.playerGroups = {};
+    state.playerGroups[playerId] = resolvedGroups.map((g) => g.map((c) => c.id));
     state.openDeck.push(finishCard);
     state.dropped[playerId] = true;
     state.roundScores[playerId] = 80;
@@ -612,6 +694,10 @@ function getClientView(state, playerId) {
       state.phase === 'round_over' || state.phase === 'match_over'
         ? (state.declarationInfo ? state.declarationInfo.revealedGroups : null)
         : null,
+    revealedGroupMeta:
+      state.phase === 'round_over' || state.phase === 'match_over'
+        ? (state.declarationInfo ? state.declarationInfo.revealedGroupMeta : null)
+        : null,
     lastAction: state.lastAction,
     declarationInfo: state.declarationInfo,
   };
@@ -631,6 +717,8 @@ module.exports = {
   classifyGroup,
   validateDeclaration,
   calculateLoserPenalty,
+  calculateExactGroupsPenalty,
+  resolvePlayerSavedGroups,
   autoPartitionHand,
   isAllRunsDeclare,
   MATCH_BUST_SCORE,

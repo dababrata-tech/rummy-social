@@ -100,7 +100,7 @@ class OfflineGameController extends ChangeNotifier {
       res = _twentyNine.handleAction(humanId, action);
     }
 
-    if (res['ok'] == true) {
+    if (res['ok'] == true && res['silent'] != true) {
       _refreshView();
       if ((game?.phase == 'round_over' || game?.phase == 'match_over') &&
           prevPhase != game?.phase) {

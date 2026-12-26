@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 7,
-    versionName: env.APP_VERSION_NAME || '1.6.0',
+    versionCode: Number(env.APP_VERSION_CODE) || 8,
+    versionName: env.APP_VERSION_NAME || '1.6.1',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'কার্ড চেপে ধরে ডানে-বামে সাজানো, সবার শেষ কার্ড গ্রুপ অনুযায়ী দেখা (পয়েন্টসহ) এবং ফোনের নেভিগেশন বাটনের ওভারল্যাপ ফিক্স!',
+      'রামিতে প্লেয়ারের নিজের সাজানো গ্রুপ (ভুল হলেও) অনুযায়ীই পয়েন্ট হিসাব হবে এবং সবার কাছে ঠিক একই গ্রুপ দেখাবে!',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'Drag-and-drop card reordering, grouped View All Cards with exact scored breakdown, and Android navigation bar SafeArea fixes!',
+      'Indian Rummy losers are now scored strictly by the exact groups they arranged (even if invalid), and all players see those exact same groups!',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }

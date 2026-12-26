@@ -540,6 +540,14 @@ class SocketService extends ChangeNotifier {
     return emitWithAck('game:action', action);
   }
 
+  /// Fire-and-forget silent sync of Indian Rummy arranged groups (works off-turn).
+  void syncRummyGroups(List<List<String>> groups) {
+    emitRaw('game:action', {
+      'type': 'sync_groups',
+      'groups': groups,
+    });
+  }
+
   void sendChat(String text, {bool isQuickChat = false}) {
     if (text.trim().isEmpty) return;
     emitRaw('chat:send', {'text': text.trim(), 'isQuickChat': isQuickChat});

@@ -142,11 +142,27 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
         }
       });
     }
-    // Always honor my exact local arranged groups when viewing my own hand!
+    // Server's revealedGroups is the single source of truth (matches scored result for ALL players).
+    // Only fall back to local arranged groups if the server payload omitted my entry.
     if (widget.myId != null &&
+        !result.containsKey(widget.myId!) &&
         widget.myArrangedGroups != null &&
         widget.myArrangedGroups!.isNotEmpty) {
       result[widget.myId!] = widget.myArrangedGroups!;
+    }
+    return result;
+  }
+
+  Map<String, Map<String, dynamic>> _extractRevealedGroupMeta() {
+    final result = <String, Map<String, dynamic>>{};
+    dynamic rawMeta = widget.game.raw['revealedGroupMeta'];
+    if (rawMeta == null && widget.game.raw['declarationInfo'] is Map) {
+      rawMeta = (widget.game.raw['declarationInfo'] as Map)['revealedGroupMeta'];
+    }
+    if (rawMeta is Map) {
+      rawMeta.forEach((key, value) {
+        if (value is Map) result[key.toString()] = Map<String, dynamic>.from(value);
+      });
     }
     return result;
   }
@@ -155,6 +171,7 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
     final s = widget.strings;
     final wildRank = widget.game.wildRank;
     final revealedGroups = _extractRevealedGroups();
+    final revealedMeta = _extractRevealedGroupMeta();
 
     showModalBottomSheet(
       context: context,
@@ -230,8 +247,15 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                                 itemBuilder: (_, gi) {
                                   final grp = groups[gi];
-                                  final type = CardHelpers.classifyRummyGroup(grp, wildRank);
-                                  final pts = CardHelpers.rummyGroupPoints(grp, wildRank);
+                                  final pMeta = revealedMeta[p.id];
+                                  final metaTypes = (pMeta?['types'] as List<dynamic>?);
+                                  final metaPts = (pMeta?['points'] as List<dynamic>?);
+                                  final type = (metaTypes != null && gi < metaTypes.length)
+                                      ? metaTypes[gi].toString()
+                                      : CardHelpers.classifyRummyGroup(grp, wildRank);
+                                  final pts = (metaPts != null && gi < metaPts.length)
+                                      ? (metaPts[gi] as num).toInt()
+                                      : CardHelpers.rummyGroupPoints(grp, wildRank);
                                   final badgeColor = type == 'pure'
                                       ? const Color(0xFF15803D)
                                       : type == 'impure'
@@ -245,7 +269,9 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                                           ? 'Impure ✓'
                                           : type == 'set'
                                               ? 'Set ✓'
-                                              : (s.isBn ? 'খোলা ${pts}p' : 'Open ${pts}p');
+                                              : type == 'invalid'
+                                                  ? (s.isBn ? 'ভুল গ্রুপ ${pts}p' : 'Invalid ${pts}p')
+                                                  : (s.isBn ? 'খোলা ${pts}p' : 'Open ${pts}p');
                                   return Container(
                                     padding: const EdgeInsets.fromLTRB(5, 3, 5, 4),
                                     decoration: BoxDecoration(

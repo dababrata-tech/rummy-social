@@ -431,7 +431,7 @@ class RoomManager {
     const result = engine.handleAction(room.gameState, player.id, action);
     if (!result.ok) return result;
     room.gameState = result.state;
-    return { ok: true, room };
+    return { ok: true, room, silent: Boolean(result.silent) };
   }
 
   addChatMessage(socketId, { text, isQuickChat = false }) {

@@ -44,7 +44,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'rummy-server',
-    version: '2.7.0',
+    version: '2.7.1',
     storage: store.storageType || 'json',
     turnEnabled: TURN_ENABLED,
     games: Object.values(GAMES),
@@ -364,7 +364,9 @@ io.on('connection', async (socket) => {
         if (typeof ack === 'function') ack(res);
         return;
       }
-      await emitGameViews(res.room);
+      if (!res.silent) {
+        await emitGameViews(res.room);
+      }
       if (typeof ack === 'function') ack({ ok: true });
     } catch (err) {
       if (typeof ack === 'function') ack({ ok: false, error: err.message });

@@ -1,10 +1,69 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:rummy/models/card_model.dart';
 import 'package:rummy/offline/gin_rummy_engine.dart';
 import 'package:rummy/offline/hazari_engine.dart';
 import 'package:rummy/offline/indian_rummy_engine.dart';
 import 'package:rummy/offline/twenty_nine_engine.dart';
 
 void main() {
+  test('Offline Indian Rummy scores human loser strictly by synced groups', () {
+    final engine = OfflineIndianRummyEngine();
+    engine.startNewGame(const [
+      OfflinePlayerInfo(id: 'b1', name: 'Bot', isBot: true),
+      OfflinePlayerInfo(id: 'me', name: 'You'),
+    ]);
+    engine.wildRank = 7;
+    engine.hands['me'] = [
+      const PlayingCardModel(id: 'D_2', suit: 'D', rank: 2, isJoker: false),
+      const PlayingCardModel(id: 'D_3', suit: 'D', rank: 3, isJoker: false),
+      const PlayingCardModel(id: 'D_4', suit: 'D', rank: 4, isJoker: false),
+      const PlayingCardModel(id: 'C_9', suit: 'C', rank: 9, isJoker: false),
+    ];
+    engine.hands['b1'] = [
+      const PlayingCardModel(id: 'H_2', suit: 'H', rank: 2, isJoker: false),
+      const PlayingCardModel(id: 'H_3', suit: 'H', rank: 3, isJoker: false),
+      const PlayingCardModel(id: 'H_4', suit: 'H', rank: 4, isJoker: false),
+      const PlayingCardModel(id: 'S_4', suit: 'S', rank: 4, isJoker: false),
+      const PlayingCardModel(id: 'D_7', suit: 'D', rank: 7, isJoker: false),
+      const PlayingCardModel(id: 'S_6', suit: 'S', rank: 6, isJoker: false),
+      const PlayingCardModel(id: 'C_8', suit: 'C', rank: 8, isJoker: false),
+      const PlayingCardModel(id: 'D_8', suit: 'D', rank: 8, isJoker: false),
+      const PlayingCardModel(id: 'H_8', suit: 'H', rank: 8, isJoker: false),
+      const PlayingCardModel(id: 'S_1', suit: 'S', rank: 1, isJoker: false),
+      const PlayingCardModel(id: 'D_1', suit: 'D', rank: 1, isJoker: false),
+      const PlayingCardModel(id: 'C_1', suit: 'C', rank: 1, isJoker: false),
+      const PlayingCardModel(id: 'H_1', suit: 'H', rank: 1, isJoker: false),
+      const PlayingCardModel(id: 'C_13', suit: 'C', rank: 13, isJoker: false),
+    ];
+    engine.phase = 'discard';
+    engine.currentTurnIndex = 0;
+
+    // Human put valid 2D-3D-4D inside WRONG 4-card group [2D,3D,4D,9C] => 2+3+4+9 = 18!
+    final syncRes = engine.handleAction('me', {
+      'type': 'sync_groups',
+      'groups': [
+        ['D_2', 'D_3', 'D_4', 'C_9'],
+      ],
+    });
+    expect(syncRes['ok'], true);
+    expect(syncRes['silent'], true);
+
+    engine.handleAction('b1', {
+      'type': 'declare',
+      'finishCardId': 'C_13',
+      'groups': [
+        ['H_2', 'H_3', 'H_4'],
+        ['S_4', 'D_7', 'S_6'],
+        ['C_8', 'D_8', 'H_8'],
+        ['S_1', 'D_1', 'C_1', 'H_1'],
+      ],
+    });
+    expect(engine.phase, 'round_over');
+    expect(engine.roundScores['me'], 18);
+    expect(engine.lastRevealedGroups['me']!.length, 1);
+    expect(engine.lastRevealedGroups['me']!.first.length, 4);
+  });
+
   test('Offline Indian Rummy supports draw, discard, and smart bot turns', () {
     final engine = OfflineIndianRummyEngine();
     engine.startNewGame(const [
