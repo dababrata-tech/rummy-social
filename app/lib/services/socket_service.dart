@@ -336,12 +336,15 @@ class SocketService extends ChangeNotifier {
 
     _socket!.on('game:state', (data) {
       final prevPhase = game?.phase;
+      final prevTurn = game?.currentTurnPlayerId;
       game = GameViewState.fromJson(Map<String, dynamic>.from(data as Map));
       if (prevPhase == null || prevPhase == 'waiting') {
         soundEventStream.add('deal');
       } else if ((game!.phase == 'round_over' || game!.phase == 'match_over') &&
           prevPhase != game!.phase) {
         soundEventStream.add('win');
+      } else if (game!.currentTurnPlayerId == myId && prevTurn != myId) {
+        soundEventStream.add('turn');
       }
       notifyListeners();
     });

@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 4,
-    versionName: env.APP_VERSION_NAME || '1.3.0',
+    versionCode: Number(env.APP_VERSION_CODE) || 5,
+    versionName: env.APP_VERSION_NAME || '1.4.0',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'জোকার লাল-সাদা থিম ও নতুন আইকন, কনফেটি বিজয়ী অ্যানিমেশন, রামিতে গ্রুপে কার্ড সরানো, এবং ভয়েস কল/অডিও ফোকাস ফিক্স!',
+      'টুয়েন্টি নাইন (29) গেম যুক্ত, ভয়েস কল সার্ভার টাইমআউট ফিক্স, রামি/জিন পয়েন্ট ফিক্স, টার্ন সাউন্ড, ফুল-ব্লিড জোকার কার্ড ব্যাক ও পরিষ্কার কালার থিম!',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'Joker red-and-white theme & app icon, confetti winner celebration, 1-tap Rummy card move between groups, and voice call audio-focus fix!',
+      'New Twenty-Nine (29) game, voice call timeout fix, Rummy/Gin scoring fixes, turn notification sound, full-bleed Joker card back & improved contrast!',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }
@@ -87,6 +87,13 @@ module.exports = {
       maxPlayers: 4,
       nameEn: 'Hazari',
       nameBn: 'হাজারী',
+    },
+    twenty_nine: {
+      id: 'twenty_nine',
+      minPlayers: 4,
+      maxPlayers: 4,
+      nameEn: 'Twenty-Nine (29)',
+      nameBn: 'টুয়েন্টি নাইন (২৯)',
     },
   },
 };

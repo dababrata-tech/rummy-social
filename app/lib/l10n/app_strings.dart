@@ -112,6 +112,8 @@ class AppStrings {
         return isBn ? 'জিন রামি' : 'Gin Rummy';
       case 'hazari':
         return isBn ? 'হাজারী' : 'Hazari';
+      case 'twenty_nine':
+        return isBn ? 'টুয়েন্টি নাইন (২৯)' : 'Twenty-Nine (29)';
       default:
         return isBn ? 'কাস্টম গেম' : 'Custom Game';
     }
@@ -125,6 +127,8 @@ class AppStrings {
         return isBn ? '১০ কার্ড • ২ জন' : '10 Cards • 2 Players';
       case 'hazari':
         return isBn ? '৪ জন • ১০০০ পয়েন্ট' : '4 Players • 1000 Pts';
+      case 'twenty_nine':
+        return isBn ? '৮ কার্ড • ৪ জন (২v২)' : '8 Cards • 4P (2v2)';
       default:
         return isBn ? 'শীঘ্রই আসছে' : 'Your rules soon';
     }

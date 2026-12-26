@@ -97,28 +97,145 @@ class OfflineGinRummyEngine {
     }
 
     var best = cards.fold<int>(0, (s, c) => s + OfflineCards.ginRummyPoint(c));
-    void dfs(int idx, int usedMask) {
+    var bestMask = 0;
+    var bestMelds = <_GinMeld>[];
+    void dfs(int idx, int usedMask, List<_GinMeld> picked) {
       var dw = 0;
       for (var i = 0; i < cards.length; i++) {
         if ((usedMask & (1 << i)) == 0) dw += OfflineCards.ginRummyPoint(cards[i]);
       }
-      if (dw < best) best = dw;
+      if (dw < best) {
+        best = dw;
+        bestMask = usedMask;
+        bestMelds = [...picked];
+      }
       if (best == 0) return;
       for (var i = idx; i < melds.length; i++) {
         if ((usedMask & melds[i].mask) != 0) continue;
-        dfs(i + 1, usedMask | melds[i].mask);
+        picked.add(melds[i]);
+        dfs(i + 1, usedMask | melds[i].mask, picked);
+        picked.removeLast();
         if (best == 0) return;
       }
     }
 
-    dfs(0, 0);
+    dfs(0, 0, []);
     return best;
+  }
+
+  List<PlayingCardModel> _applyLayoffs(
+    List<PlayingCardModel> knockerCards,
+    List<PlayingCardModel> oppCards,
+  ) {
+    // Recompute knocker melds & opponent unmelded
+    List<PlayingCardModel> unmeldedOf(List<PlayingCardModel> cards) {
+      final melds = <_GinMeld>[];
+      final byRank = <int, List<int>>{};
+      for (var i = 0; i < cards.length; i++) {
+        byRank.putIfAbsent(cards[i].rank, () => []).add(i);
+      }
+      for (final idxs in byRank.values) {
+        if (idxs.length >= 3) {
+          melds.add(_GinMeld('set', idxs, idxs.fold(0, (m, i) => m | (1 << i))));
+        }
+      }
+      final bySuit = <String, List<MapEntry<int, int>>>{};
+      for (var i = 0; i < cards.length; i++) {
+        bySuit.putIfAbsent(cards[i].suit, () => []).add(MapEntry(i, cards[i].rank));
+      }
+      for (final list in bySuit.values) {
+        list.sort((a, b) => a.value.compareTo(b.value));
+        var start = 0;
+        while (start < list.length) {
+          var end = start;
+          while (end + 1 < list.length && list[end + 1].value == list[end].value + 1) end++;
+          if (end - start + 1 >= 3) {
+            final idxs = list.sublist(start, end + 1).map((e) => e.key).toList();
+            melds.add(_GinMeld('run', idxs, idxs.fold(0, (m, k) => m | (1 << k))));
+          }
+          start = end + 1;
+        }
+      }
+      var best = cards.fold<int>(0, (s, c) => s + OfflineCards.ginRummyPoint(c));
+      var bestMask = 0;
+      void dfs(int i, int mask) {
+        var dw = 0;
+        for (var k = 0; k < cards.length; k++) {
+          if ((mask & (1 << k)) == 0) dw += OfflineCards.ginRummyPoint(cards[k]);
+        }
+        if (dw < best) {
+          best = dw;
+          bestMask = mask;
+        }
+        for (var j = i; j < melds.length; j++) {
+          if ((mask & melds[j].mask) == 0) dfs(j + 1, mask | melds[j].mask);
+        }
+      }
+      dfs(0, 0);
+      return [for (var i = 0; i < cards.length; i++) if ((bestMask & (1 << i)) == 0) cards[i]];
+    }
+
+    final oppUnmelded = unmeldedOf(oppCards);
+    final knockerMelds = <Map<String, dynamic>>[];
+    final byRank = <int, List<PlayingCardModel>>{};
+    for (final c in knockerCards) {
+      byRank.putIfAbsent(c.rank, () => []).add(c);
+    }
+    for (final g in byRank.values) {
+      if (g.length >= 3) knockerMelds.add({'type': 'set', 'cards': [...g]});
+    }
+    final bySuit = <String, List<PlayingCardModel>>{};
+    for (final c in knockerCards) {
+      bySuit.putIfAbsent(c.suit, () => []).add(c);
+    }
+    for (final g in bySuit.values) {
+      g.sort((a, b) => a.rank.compareTo(b.rank));
+      var start = 0;
+      while (start < g.length) {
+        var end = start;
+        while (end + 1 < g.length && g[end + 1].rank == g[end].rank + 1) end++;
+        if (end - start + 1 >= 3) {
+          knockerMelds.add({'type': 'run', 'cards': g.sublist(start, end + 1)});
+        }
+        start = end + 1;
+      }
+    }
+
+    var changed = true;
+    while (changed) {
+      changed = false;
+      for (var i = oppUnmelded.length - 1; i >= 0; i--) {
+        final card = oppUnmelded[i];
+        for (final m in knockerMelds) {
+          final mCards = m['cards'] as List<PlayingCardModel>;
+          if (m['type'] == 'set' && mCards.length < 4 && card.rank == mCards.first.rank) {
+            mCards.add(card);
+            oppUnmelded.removeAt(i);
+            changed = true;
+            break;
+          }
+          if (m['type'] == 'run' && card.suit == mCards.first.suit) {
+            final ranks = mCards.map((c) => c.rank).toList()..sort();
+            if (card.rank == ranks.first - 1 || card.rank == ranks.last + 1) {
+              mCards.add(card);
+              oppUnmelded.removeAt(i);
+              changed = true;
+              break;
+            }
+          }
+        }
+      }
+    }
+    return oppUnmelded;
   }
 
   void _resolveShowdown(String knockerId, bool isGin) {
     final opp = players.firstWhere((p) => p.id != knockerId);
     final knockerDw = calculateDeadwood(hands[knockerId]!);
-    final oppDw = calculateDeadwood(hands[opp.id]!);
+    final oppDw = isGin
+        ? calculateDeadwood(hands[opp.id]!)
+        : _applyLayoffs(hands[knockerId]!, hands[opp.id]!)
+            .fold<int>(0, (s, c) => s + OfflineCards.ginRummyPoint(c));
 
     int points;
     if (isGin) {

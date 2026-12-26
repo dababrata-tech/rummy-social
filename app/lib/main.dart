@@ -95,6 +95,9 @@ class _AppBridgeState extends State<_AppBridge> {
         case 'win':
           sound.playWin();
           break;
+        case 'turn':
+          sound.playTurn();
+          break;
       }
     });
 

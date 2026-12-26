@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "test": "node --test test/games.test.js test/social.test.js test/pgStore.test.js test/reconnect.test.js"
+    "test": "node --test test/games.test.js test/social.test.js test/pgStore.test.js test/reconnect.test.js test/twentyNineAndFixes.test.js"
   },
   "dependencies": {
     "cors": "^2.8.5",

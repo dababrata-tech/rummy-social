@@ -57,7 +57,8 @@ function registerSocialHandlers(io, socket, store, roomManager, presence) {
     return sids.size > 0;
   }
 
-  socket.on('social:sync', async (ack) => {
+  socket.on('social:sync', async (payloadOrAck, maybeAck) => {
+    const ack = typeof payloadOrAck === 'function' ? payloadOrAck : maybeAck;
     try {
       const uid = getUserId();
       if (!uid) {
@@ -71,7 +72,8 @@ function registerSocialHandlers(io, socket, store, roomManager, presence) {
     }
   });
 
-  socket.on('social:online-players', async (ack) => {
+  socket.on('social:online-players', async (payloadOrAck, maybeAck) => {
+    const ack = typeof payloadOrAck === 'function' ? payloadOrAck : maybeAck;
     try {
       const uid = getUserId();
       if (!uid) {

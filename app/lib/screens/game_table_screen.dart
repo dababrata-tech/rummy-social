@@ -201,8 +201,8 @@ class _GameTableScreenState extends State<GameTableScreen> {
             decoration: const BoxDecoration(
               gradient: RadialGradient(
                 center: Alignment.center,
-                radius: 1.15,
-                colors: [Color(0xFF9E1128), Color(0xFF6E081A), Color(0xFF3E040F)],
+                radius: 1.2,
+                colors: [Color(0xFF701022), Color(0xFF470815), Color(0xFF28040C)],
               ),
             ),
             child: SafeArea(
@@ -336,7 +336,9 @@ class _GameTableScreenState extends State<GameTableScreen> {
                               )
                             : game.gameId == 'hazari'
                                 ? _buildHazariCenter(socket, game, s)
-                                : _buildDeckCenter(socket, game, isMyTurn, s),
+                                : game.gameId == 'twenty_nine'
+                                    ? _buildTwentyNineCenter(socket, game, isMyTurn, s)
+                                    : _buildDeckCenter(socket, game, isMyTurn, s),
                       ),
                     ),
                   ),
@@ -535,6 +537,151 @@ class _GameTableScreenState extends State<GameTableScreen> {
     );
   }
 
+  Widget _buildTwentyNineCenter(
+    SocketService socket,
+    GameViewState game,
+    bool isMyTurn,
+    AppStrings s,
+  ) {
+    final highestBid = (game.raw['highestBid'] as num?)?.toInt() ?? 0;
+    final trumpSuit = game.raw['trumpSuit'] as String?;
+    final trumpRevealed = game.raw['trumpRevealed'] == true;
+    final tricksPlayed = (game.raw['tricksPlayed'] as num?)?.toInt() ?? 0;
+    final teamPts = (game.raw['teamPoints'] as List<dynamic>? ?? [0, 0]);
+    final trick = (game.raw['trick'] as List<dynamic>? ?? []);
+    final suitGlyph = {'S': '♠', 'H': '♥', 'D': '♦', 'C': '♣'};
+
+    return Column(
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          alignment: WrapAlignment.center,
+          children: [
+            Chip(
+              backgroundColor: Colors.black45,
+              label: Text(
+                '${s.isBn ? "টিম A" : "Team A"}: ${teamPts[0]}  |  ${s.isBn ? "টিম B" : "Team B"}: ${teamPts[1]}',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+            Chip(
+              backgroundColor: Colors.black45,
+              label: Text(
+                '${s.isBn ? "বিড" : "Bid"}: ${highestBid == 0 ? "-" : highestBid}  •  ${s.isBn ? "হাত" : "Trick"}: $tricksPlayed/8',
+                style: const TextStyle(color: AppTheme.goldSoft, fontWeight: FontWeight.bold, fontSize: 12),
+              ),
+            ),
+            if (trumpSuit != null)
+              Chip(
+                backgroundColor: Colors.white,
+                label: Text(
+                  '${s.isBn ? "রং" : "Trump"}: ${suitGlyph[trumpSuit] ?? trumpSuit}${trumpRevealed ? "" : " 🔒"}',
+                  style: TextStyle(
+                    color: (trumpSuit == 'H' || trumpSuit == 'D') ? AppTheme.crimson : AppTheme.ink,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+          decoration: BoxDecoration(
+            color: isMyTurn ? AppTheme.gold : Colors.black45,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Text(
+            isMyTurn ? s.yourTurn : s.waitTurn,
+            style: TextStyle(
+              color: isMyTurn ? AppTheme.ink : Colors.white,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (game.phase == 'bidding' && isMyTurn) ...[
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            alignment: WrapAlignment.center,
+            children: [
+              for (var b = (highestBid == 0 ? 16 : highestBid + 1); b <= (highestBid == 0 ? 20 : (highestBid + 3).clamp(16, 28)); b++)
+                ElevatedButton(
+                  onPressed: () => _sendAction(socket, {'type': 'bid', 'value': b}),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.gold,
+                    foregroundColor: AppTheme.ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    minimumSize: Size.zero,
+                  ),
+                  child: Text('$b'),
+                ),
+              OutlinedButton(
+                onPressed: () => _sendAction(socket, {'type': 'pass'}),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70),
+                ),
+                child: Text(s.pass),
+              ),
+            ],
+          ),
+        ] else if (game.phase == 'trump_select' && isMyTurn) ...[
+          Text(
+            s.isBn ? 'গোপন রং (Trump) বেছে নিন' : 'Pick Hidden Trump Suit',
+            style: const TextStyle(color: AppTheme.goldSoft, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: ['S', 'H', 'D', 'C'].map((suit) {
+              final red = suit == 'H' || suit == 'D';
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: ElevatedButton(
+                  onPressed: () => _sendAction(socket, {'type': 'select_trump', 'suit': suit}),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: red ? AppTheme.crimson : AppTheme.ink,
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  ),
+                  child: Text(suitGlyph[suit]!, style: const TextStyle(fontSize: 22)),
+                ),
+              );
+            }).toList(),
+          ),
+        ] else if (game.phase == 'playing') ...[
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.black26,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white24),
+            ),
+            child: trick.isEmpty
+                ? Text(
+                    s.isBn ? 'একটি কার্ড খেলে হাত শুরু করুন' : 'Lead a card to start trick',
+                    style: const TextStyle(color: Colors.white70, fontSize: 12),
+                  )
+                : Wrap(
+                    spacing: 10,
+                    alignment: WrapAlignment.center,
+                    children: trick.map((e) {
+                      final m = Map<String, dynamic>.from(e as Map);
+                      final c = PlayingCardModel.fromJson(Map<String, dynamic>.from(m['card'] as Map));
+                      return PlayingCardWidget(card: c, width: 54, height: 80);
+                    }).toList(),
+                  ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _buildHandArea(GameViewState game, AppStrings s) {
     final handMap = {for (final c in game.myHand) c.id: c};
 
@@ -727,6 +874,33 @@ class _GameTableScreenState extends State<GameTableScreen> {
 
     if (game.gameId == 'hazari') {
       return const SizedBox.shrink();
+    }
+
+    if (game.gameId == 'twenty_nine') {
+      final trumpRevealed = game.raw['trumpRevealed'] == true;
+      final trick = (game.raw['trick'] as List<dynamic>? ?? []);
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (isMyTurn && game.phase == 'playing') ...[
+            ElevatedButton(
+              onPressed: hasOne ? () => _sendAction(socket, {'type': 'play_card', 'cardId': selectedOne}) : null,
+              child: Text(s.isBn ? 'কার্ড খেলুন' : 'Play Card'),
+            ),
+            if (!trumpRevealed && trick.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: () => _sendAction(socket, {'type': 'reveal_trump'}),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.goldSoft,
+                  side: const BorderSide(color: AppTheme.goldSoft),
+                ),
+                child: Text(s.isBn ? 'রং খুলুন' : 'Reveal Trump'),
+              ),
+            ],
+          ],
+        ],
+      );
     }
 
     return SingleChildScrollView(

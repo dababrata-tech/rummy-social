@@ -56,19 +56,22 @@ class PlayingCardWidget extends StatelessWidget {
   }
 
   Widget _buildBack() {
-    return Container(
-      margin: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(6),
-        gradient: const LinearGradient(
-          colors: [AppTheme.crimson, AppTheme.crimsonDark],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.2),
-      ),
-      child: const Center(
-        child: Text('🃏', style: TextStyle(fontSize: 18)),
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(8),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          Image.asset(
+            'assets/images/joker_icon.jpg',
+            fit: BoxFit.cover,
+          ),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.4),
+            ),
+          ),
+        ],
       ),
     );
   }

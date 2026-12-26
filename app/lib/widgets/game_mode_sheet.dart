@@ -288,7 +288,9 @@ class _GameModeSheetState extends State<GameModeSheet> {
         ? (bn ? '১, ২ বা ৩ জন স্মার্ট বট বেছে নিন' : 'Choose 1, 2, or 3 smart bots')
         : widget.gameId == 'gin_rummy'
             ? (bn ? '১ জন স্মার্ট বট (Deadwood, নক ও জিন!)' : '1 smart bot (deadwood, knock & gin)')
-            : (bn ? '৩ জন স্মার্ট বট (৪ জনের পূর্ণ রাউন্ড!)' : '3 smart bots (4-player full round)');
+            : widget.gameId == 'twenty_nine'
+                ? (bn ? '৩ জন স্মার্ট বট (২v২ টিম • বিড ও ট্রাম্প!)' : '3 smart bots (2v2 team • bid & trump)')
+                : (bn ? '৩ জন স্মার্ট বট (৪ জনের পূর্ণ রাউন্ড!)' : '3 smart bots (4-player full round)');
 
     return Column(
       mainAxisAlignment: MainAxisAlignment.center,

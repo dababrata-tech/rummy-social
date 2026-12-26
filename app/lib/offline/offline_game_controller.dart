@@ -7,6 +7,7 @@ import '../services/sound_service.dart';
 import 'gin_rummy_engine.dart';
 import 'hazari_engine.dart';
 import 'indian_rummy_engine.dart';
+import 'twenty_nine_engine.dart';
 
 class OfflineGameController extends ChangeNotifier {
   static const String humanId = 'offline_human';
@@ -14,6 +15,7 @@ class OfflineGameController extends ChangeNotifier {
   final OfflineIndianRummyEngine _rummy = OfflineIndianRummyEngine();
   final OfflineGinRummyEngine _gin = OfflineGinRummyEngine();
   final OfflineHazariEngine _hazari = OfflineHazariEngine();
+  final OfflineTwentyNineEngine _twentyNine = OfflineTwentyNineEngine();
 
   bool active = false;
   String? gameId;
@@ -36,7 +38,7 @@ class OfflineGameController extends ChangeNotifier {
     final safeName = playerName.trim().isEmpty ? 'You' : playerName.trim();
     final actualBots = selectedGameId == 'gin_rummy'
         ? 1
-        : selectedGameId == 'hazari'
+        : (selectedGameId == 'hazari' || selectedGameId == 'twenty_nine')
             ? 3
             : botCount.clamp(1, 3);
 
@@ -51,8 +53,10 @@ class OfflineGameController extends ChangeNotifier {
       _rummy.startNewGame(players);
     } else if (selectedGameId == 'gin_rummy') {
       _gin.startNewGame(players);
-    } else {
+    } else if (selectedGameId == 'hazari') {
       _hazari.startNewGame(players);
+    } else {
+      _twentyNine.startNewGame(players);
     }
 
     room = RoomState(
@@ -90,8 +94,10 @@ class OfflineGameController extends ChangeNotifier {
       res = _rummy.handleAction(humanId, action);
     } else if (gameId == 'gin_rummy') {
       res = _gin.handleAction(humanId, action);
-    } else {
+    } else if (gameId == 'hazari') {
       res = _hazari.handleAction(humanId, action);
+    } else {
+      res = _twentyNine.handleAction(humanId, action);
     }
 
     if (res['ok'] == true) {
@@ -110,8 +116,10 @@ class OfflineGameController extends ChangeNotifier {
       game = _rummy.toClientView(humanId);
     } else if (gameId == 'gin_rummy') {
       game = _gin.toClientView(humanId);
-    } else {
+    } else if (gameId == 'hazari') {
       game = _hazari.toClientView(humanId);
+    } else {
+      game = _twentyNine.toClientView(humanId);
     }
     notifyListeners();
   }
@@ -120,6 +128,7 @@ class OfflineGameController extends ChangeNotifier {
     if (!active) return false;
     if (gameId == 'indian_rummy') return _rummy.isCurrentTurnBot;
     if (gameId == 'gin_rummy') return _gin.isCurrentTurnBot;
+    if (gameId == 'twenty_nine') return _twentyNine.isCurrentTurnBot;
     return false;
   }
 
@@ -129,15 +138,20 @@ class OfflineGameController extends ChangeNotifier {
     _botTimer = Timer(const Duration(milliseconds: 700), () {
       if (!_isBotTurn) return;
       final prevPhase = game?.phase;
+      final prevTurn = game?.currentTurnPlayerId;
       if (gameId == 'indian_rummy') {
         _rummy.performBotStep();
       } else if (gameId == 'gin_rummy') {
         _gin.performBotStep();
+      } else if (gameId == 'twenty_nine') {
+        _twentyNine.performBotStep();
       }
       _refreshView();
       if ((game?.phase == 'round_over' || game?.phase == 'match_over') &&
           prevPhase != game?.phase) {
         _sound?.playWin();
+      } else if (game?.currentTurnPlayerId == humanId && prevTurn != humanId) {
+        _sound?.playTurn();
       } else {
         _sound?.playDiscard();
       }

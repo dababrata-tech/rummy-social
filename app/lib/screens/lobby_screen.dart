@@ -31,7 +31,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
   String _selectedGame = 'indian_rummy';
   bool _busy = false;
 
-  static const _games = ['indian_rummy', 'gin_rummy', 'hazari', 'custom'];
+  static const _games = ['indian_rummy', 'gin_rummy', 'hazari', 'twenty_nine'];
 
   @override
   void dispose() {
@@ -163,14 +163,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 26),
 
           Row(
             children: [
               const Text('🃏 ', style: TextStyle(fontSize: 18)),
               Text(
                 s.selectGame,
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppTheme.ink),
               ),
             ],
           ),
@@ -192,19 +192,17 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       ? 'Q'
                       : id == 'hazari'
                           ? 'K'
-                          : 'J';
+                          : '29';
               final suitSymbol = id == 'indian_rummy'
                   ? '♠'
                   : id == 'gin_rummy'
                       ? '♥'
                       : id == 'hazari'
                           ? '♦'
-                          : '★';
+                          : '♣';
               final suitColor = (id == 'gin_rummy' || id == 'hazari')
                   ? AppTheme.crimson
-                  : id == 'custom'
-                      ? AppTheme.gold
-                      : AppTheme.ink;
+                  : AppTheme.ink;
               final tilt = id == 'indian_rummy'
                   ? -0.025
                   : id == 'gin_rummy'

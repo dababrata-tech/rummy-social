@@ -99,6 +99,144 @@ function validateDeclaration(groups, wildRank) {
   return { valid, counts, totalCards };
 }
 
+function autoPartitionHand(hand, wildRank) {
+  // Heuristic partitioner: prioritizes pure sequences, then impure sequences, then sets.
+  const remaining = [...hand];
+  const groups = [];
+
+  function tryPickPureRuns(list) {
+    const picked = [];
+    const bySuit = new Map();
+    for (const c of list) {
+      if (c.isJoker) continue;
+      if (!bySuit.has(c.suit)) bySuit.set(c.suit, []);
+      bySuit.get(c.suit).push(c);
+    }
+    for (const suitCards of bySuit.values()) {
+      suitCards.sort((a, b) => a.rank - b.rank);
+      const uniqueByRank = [];
+      const seen = new Set();
+      for (const c of suitCards) {
+        if (!seen.has(c.rank)) {
+          seen.add(c.rank);
+          uniqueByRank.push(c);
+        }
+      }
+      let i = 0;
+      while (i < uniqueByRank.length) {
+        let j = i;
+        while (j + 1 < uniqueByRank.length && uniqueByRank[j + 1].rank === uniqueByRank[j].rank + 1) {
+          j += 1;
+        }
+        const runLen = j - i + 1;
+        if (runLen >= 3) {
+          picked.push(uniqueByRank.slice(i, j + 1));
+        }
+        i = j + 1;
+      }
+      // Also check Q-K-A if Ace wasn't used
+      const hasA = uniqueByRank.find((c) => c.rank === 1);
+      const hasQ = uniqueByRank.find((c) => c.rank === 12);
+      const hasK = uniqueByRank.find((c) => c.rank === 13);
+      if (hasA && hasQ && hasK) {
+        const usedIds = new Set(picked.flat().map((c) => c.id));
+        if (!usedIds.has(hasA.id) && !usedIds.has(hasQ.id) && !usedIds.has(hasK.id)) {
+          picked.push([hasQ, hasK, hasA]);
+        }
+      }
+    }
+    return picked;
+  }
+
+  function removeUsed(list, usedGroups) {
+    const used = new Set(usedGroups.flat().map((c) => c.id));
+    return list.filter((c) => !used.has(c.id));
+  }
+
+  // 1. Pure sequences (avoid pulling wild jokers out unless needed for pure)
+  const pureRuns = tryPickPureRuns(remaining);
+  for (const run of pureRuns) {
+    if (isPureSequence(run)) groups.push(run);
+  }
+  let pool = removeUsed(remaining, groups);
+
+  // Separate jokers for impure sequences & sets
+  const jokers = pool.filter((c) => isWildOrPrintedJoker(c, wildRank));
+  let normals = pool.filter((c) => !isWildOrPrintedJoker(c, wildRank));
+
+  // 2. If we have < 2 sequences, try making impure sequence using 1 joker
+  const countSequences = () =>
+    groups.filter((g) => isPureSequence(g) || isImpureSequence(g, wildRank)).length;
+
+  while (jokers.length > 0 && countSequences() < 2) {
+    let made = false;
+    const bySuit = new Map();
+    for (const c of normals) {
+      if (!bySuit.has(c.suit)) bySuit.set(c.suit, []);
+      bySuit.get(c.suit).push(c);
+    }
+    for (const suitCards of bySuit.values()) {
+      suitCards.sort((a, b) => a.rank - b.rank);
+      for (let i = 0; i < suitCards.length - 1; i += 1) {
+        const a = suitCards[i];
+        const b = suitCards[i + 1];
+        const diff = b.rank - a.rank;
+        if (diff === 1 || diff === 2) {
+          const jk = jokers.shift();
+          const grp = [a, b, jk];
+          if (isImpureSequence(grp, wildRank)) {
+            groups.push(grp);
+            const used = new Set([a.id, b.id]);
+            normals = normals.filter((c) => !used.has(c.id));
+            made = true;
+            break;
+          }
+          jokers.unshift(jk);
+        }
+      }
+      if (made) break;
+    }
+    if (!made) break;
+  }
+
+  // 3. Sets (3-4 same rank, different suits)
+  const byRank = new Map();
+  for (const c of normals) {
+    if (!byRank.has(c.rank)) byRank.set(c.rank, []);
+    byRank.get(c.rank).push(c);
+  }
+  for (const list of byRank.values()) {
+    const uniqueSuits = [];
+    const seenSuits = new Set();
+    for (const c of list) {
+      if (!seenSuits.has(c.suit)) {
+        seenSuits.add(c.suit);
+        uniqueSuits.push(c);
+      }
+    }
+    if (uniqueSuits.length >= 3) {
+      const setGrp = uniqueSuits.slice(0, 4);
+      groups.push(setGrp);
+      const used = new Set(setGrp.map((c) => c.id));
+      normals = normals.filter((c) => !used.has(c.id));
+    } else if (uniqueSuits.length === 2 && jokers.length > 0 && countSequences() >= 2) {
+      const jk = jokers.shift();
+      const setGrp = [...uniqueSuits, jk];
+      groups.push(setGrp);
+      const used = new Set(uniqueSuits.map((c) => c.id));
+      normals = normals.filter((c) => !used.has(c.id));
+    }
+  }
+
+  // 4. Attach leftover jokers to valid groups if possible, or leftover group
+  const leftover = [...normals, ...jokers];
+  if (leftover.length > 0) {
+    groups.push(leftover);
+  }
+
+  return groups;
+}
+
 function calculateLoserPenalty(groups, hand, wildRank) {
   const fallbackAll = () =>
     Math.min(
@@ -106,25 +244,27 @@ function calculateLoserPenalty(groups, hand, wildRank) {
       hand.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0)
     );
 
-  if (!Array.isArray(groups) || groups.length === 0) {
-    return fallbackAll();
-  }
+  const candidateList = [];
+  if (Array.isArray(groups) && groups.length > 0) candidateList.push(groups);
+  candidateList.push(autoPartitionHand(hand, wildRank));
 
-  let hasPure = false;
-  let unmeldedPoints = 0;
-  for (const g of groups) {
-    const type = classifyGroup(g, wildRank);
-    if (type === 'pure_sequence') {
-      hasPure = true;
-    } else if (type === 'invalid') {
-      unmeldedPoints += g.reduce(
-        (sum, c) => sum + indianRummyPoint(c, wildRank),
-        0
-      );
+  let best = fallbackAll();
+  for (const cand of candidateList) {
+    let hasPure = false;
+    let unmeldedPoints = 0;
+    for (const g of cand) {
+      const type = classifyGroup(g, wildRank);
+      if (type === 'pure_sequence') {
+        hasPure = true;
+      } else if (type === 'invalid') {
+        unmeldedPoints += g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
+      }
+    }
+    if (hasPure) {
+      best = Math.min(best, Math.min(80, unmeldedPoints));
     }
   }
-  if (!hasPure) return fallbackAll();
-  return Math.min(80, unmeldedPoints);
+  return best;
 }
 
 function resolveGroupsFromIds(hand, groupIds) {
@@ -328,11 +468,22 @@ function handleAction(state, playerId, action) {
       return { ok: false, error: 'Invalid groups payload' };
     }
 
-    const result = validateDeclaration(resolvedGroups, state.wildRank);
+    let result = validateDeclaration(resolvedGroups, state.wildRank);
+    let winningGroups = resolvedGroups;
+    if (!result.valid) {
+      // Auto-detect valid grouping even if user didn't drag every card into a group box!
+      const autoGroups = autoPartitionHand(hand, state.wildRank);
+      const autoResult = validateDeclaration(autoGroups, state.wildRank);
+      if (autoResult.valid) {
+        result = autoResult;
+        winningGroups = autoGroups;
+      }
+    }
+
     if (result.valid) {
       state.openDeck.push(finishCard);
       state.lastAction = { playerId, type: 'declare', valid: true };
-      finishRound(state, playerId, 'valid_declare', { [playerId]: resolvedGroups });
+      finishRound(state, playerId, 'valid_declare', { [playerId]: winningGroups });
       return { ok: true, state };
     }
 
@@ -395,4 +546,5 @@ module.exports = {
   classifyGroup,
   validateDeclaration,
   calculateLoserPenalty,
+  autoPartitionHand,
 };

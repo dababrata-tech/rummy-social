@@ -245,6 +245,30 @@ class RoomManager {
       const res = engine.handleAction(gs, playerId, { type: 'auto_arrange' });
       if (res.ok) room.gameState = res.state;
       autoAction = 'auto_arrange';
+    } else if (room.gameId === 'twenty_nine' && gs.phase !== 'round_over') {
+      const cur = gs.players[gs.currentTurnIndex];
+      if (cur && cur.id === playerId) {
+        if (gs.phase === 'bidding') {
+          const res = engine.handleAction(gs, playerId, { type: 'pass' });
+          if (res.ok) room.gameState = res.state;
+          autoAction = 'auto_pass';
+        } else if (gs.phase === 'trump_select') {
+          const res = engine.handleAction(gs, playerId, { type: 'select_trump', suit: 'S' });
+          if (res.ok) room.gameState = res.state;
+          autoAction = 'auto_trump';
+        } else if (gs.phase === 'playing') {
+          const hand = gs.hands[playerId] || [];
+          const leadSuit = gs.trick.length > 0 ? gs.trick[0].card.suit : null;
+          const legal = leadSuit
+            ? hand.find((c) => c.suit === leadSuit) || hand[0]
+            : hand[0];
+          if (legal) {
+            const res = engine.handleAction(gs, playerId, { type: 'play_card', cardId: legal.id });
+            if (res.ok) room.gameState = res.state;
+            autoAction = 'auto_play';
+          }
+        }
+      }
     }
 
     // Drop voice peer if still disconnected after timeout

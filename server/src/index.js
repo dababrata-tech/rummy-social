@@ -44,7 +44,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'rummy-server',
-    version: '2.4.0',
+    version: '2.5.0',
     storage: store.storageType || 'json',
     turnEnabled: TURN_ENABLED,
     games: Object.values(GAMES),
@@ -328,7 +328,8 @@ io.on('connection', async (socket) => {
     roomManager.removeFromQueues(socket.id);
   });
 
-  socket.on('room:leave', async (ack) => {
+  socket.on('room:leave', async (payloadOrAck, maybeAck) => {
+    const ack = typeof payloadOrAck === 'function' ? payloadOrAck : maybeAck;
     const uid = socket.data.userId;
     const left = roomManager.leaveRoom(socket.id, uid);
     if (left) {

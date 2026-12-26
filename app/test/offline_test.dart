@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rummy/offline/gin_rummy_engine.dart';
 import 'package:rummy/offline/hazari_engine.dart';
 import 'package:rummy/offline/indian_rummy_engine.dart';
+import 'package:rummy/offline/twenty_nine_engine.dart';
 
 void main() {
   test('Offline Indian Rummy supports draw, discard, and smart bot turns', () {
@@ -46,5 +47,29 @@ void main() {
     expect(engine.phase, 'round_over');
     final sum = engine.roundScores.values.fold<int>(0, (a, b) => a + b);
     expect(sum, 360);
+  });
+
+  test('Offline Twenty-Nine handles bidding, trump, and 3 smart bots', () {
+    final engine = OfflineTwentyNineEngine();
+    engine.startNewGame(const [
+      OfflinePlayerInfo(id: 'p0', name: 'You'),
+      OfflinePlayerInfo(id: 'b1', name: 'Bot 1', isBot: true),
+      OfflinePlayerInfo(id: 'b2', name: 'Bot 2', isBot: true),
+      OfflinePlayerInfo(id: 'b3', name: 'Bot 3', isBot: true),
+    ]);
+    expect(engine.hands['p0']!.length, 4);
+    expect(engine.handleAction('p0', {'type': 'bid', 'value': 16})['ok'], true);
+    var guard = 0;
+    while (engine.isCurrentTurnBot && guard < 12) {
+      engine.performBotStep();
+      guard++;
+    }
+    expect(
+      engine.phase == 'bidding' || engine.phase == 'trump_select' || engine.phase == 'playing',
+      true,
+    );
+    if (engine.phase == 'bidding' && !engine.isCurrentTurnBot) {
+      expect(engine.handleAction('p0', {'type': 'pass'})['ok'], true);
+    }
   });
 }

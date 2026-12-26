@@ -67,6 +67,7 @@ class SoundService extends ChangeNotifier {
   void playWin() => _play('win.wav', volume: 0.85);
   void playChat() => _play('chat.wav', volume: 0.55);
   void playInvite() => _play('invite.wav', volume: 0.85);
+  void playTurn() => _play('turn.wav', volume: 0.85);
   void playError() => _play('error.wav', volume: 0.65);
 
   @override

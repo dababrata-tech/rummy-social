@@ -110,7 +110,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
               s.tabFriends,
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 22),
 
             // Search bar
             TextField(

@@ -36,12 +36,12 @@ class _HomeShellState extends State<HomeShell> {
       backgroundColor: AppTheme.ivory,
       body: Stack(
         children: [
-          // Red header arch fading into crisp ivory-white canvas
+          // Crisp solid crimson top header band (prevents text overlapping white/red edge)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 210,
+            height: MediaQuery.of(context).padding.top + 74,
             child: Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -49,7 +49,8 @@ class _HomeShellState extends State<HomeShell> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
-                borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+                boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 3))],
               ),
             ),
           ),

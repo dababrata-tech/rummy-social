@@ -92,6 +92,72 @@ class OfflineIndianRummyEngine {
     return total == 13 && invalid == 0 && pure >= 1 && (pure + impure) >= 2;
   }
 
+  int _calculateLoserPenalty(List<PlayingCardModel> hand) {
+    final fallback = hand.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+    final cappedFallback = fallback > 80 ? 80 : fallback;
+    final auto = _tryAutoGroupPartial(hand);
+    var hasPure = false;
+    var unmelded = 0;
+    for (final g in auto) {
+      final t = CardHelpers.classifyRummyGroup(g, wildRank);
+      if (t == 'pure') {
+        hasPure = true;
+      } else if (t == 'invalid') {
+        unmelded += g.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+      }
+    }
+    if (!hasPure) return cappedFallback;
+    final capped = unmelded > 80 ? 80 : unmelded;
+    return capped < cappedFallback ? capped : cappedFallback;
+  }
+
+  List<List<PlayingCardModel>> _tryAutoGroupPartial(List<PlayingCardModel> cards) {
+    final pool = OfflineCards.sortCards(cards);
+    final groups = <List<PlayingCardModel>>[];
+    final used = <String>{};
+    final bySuit = <String, List<PlayingCardModel>>{};
+    for (final c in pool) {
+      if (c.isJoker) continue;
+      bySuit.putIfAbsent(c.suit, () => []).add(c);
+    }
+    for (final suitList in bySuit.values) {
+      suitList.sort((a, b) => a.rank.compareTo(b.rank));
+      var i = 0;
+      while (i < suitList.length) {
+        final run = [suitList[i]];
+        var j = i + 1;
+        while (j < suitList.length && suitList[j].rank == run.last.rank + 1) {
+          run.add(suitList[j]);
+          j++;
+        }
+        if (run.length >= 3) {
+          groups.add(run);
+          used.addAll(run.map((c) => c.id));
+        }
+        i = j;
+      }
+    }
+    final byRank = <int, List<PlayingCardModel>>{};
+    for (final c in pool) {
+      if (used.contains(c.id) || OfflineCards.isWild(c, wildRank)) continue;
+      byRank.putIfAbsent(c.rank, () => []).add(c);
+    }
+    for (final list in byRank.values) {
+      final seen = <String>{};
+      final set = <PlayingCardModel>[];
+      for (final c in list) {
+        if (seen.add(c.suit)) set.add(c);
+      }
+      if (set.length >= 3) {
+        groups.add(set);
+        used.addAll(set.map((c) => c.id));
+      }
+    }
+    final left = pool.where((c) => !used.contains(c.id)).toList();
+    if (left.isNotEmpty) groups.add(left);
+    return groups;
+  }
+
   void _finishRound(String winId) {
     phase = 'round_over';
     winnerId = winId;
@@ -100,8 +166,7 @@ class OfflineIndianRummyEngine {
         roundScores[p.id] = 0;
       } else if (dropped[p.id] != true) {
         final hand = hands[p.id] ?? [];
-        final pts = hand.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
-        roundScores[p.id] = pts > 80 ? 80 : pts;
+        roundScores[p.id] = _calculateLoserPenalty(hand);
       }
       totalScores[p.id] = (totalScores[p.id] ?? 0) + (roundScores[p.id] ?? 0);
     }
@@ -185,7 +250,13 @@ class OfflineIndianRummyEngine {
         if (cards.isNotEmpty) resolved.add(cards);
       }
 
-      if (_validateDeclarationGroups(resolved)) {
+      var valid = _validateDeclarationGroups(resolved);
+      if (!valid) {
+        final auto = _tryAutoGroup13(hand);
+        if (auto != null && _validateDeclarationGroups(auto)) valid = true;
+      }
+
+      if (valid) {
         openDeck.add(finish);
         _finishRound(playerId);
       } else {

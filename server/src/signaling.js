@@ -1,5 +1,11 @@
 const { ICE_SERVERS, TURN_ENABLED } = require('./config');
 
+function extractAck(payloadOrAck, maybeAck) {
+  if (typeof payloadOrAck === 'function') return payloadOrAck;
+  if (typeof maybeAck === 'function') return maybeAck;
+  return null;
+}
+
 function registerVoiceSignaling(io, socket, roomManager) {
   function broadcastVoiceState(room) {
     io.to(room.code).emit('room:updated', roomManager.getPublicRoomState(room));
@@ -14,11 +20,12 @@ function registerVoiceSignaling(io, socket, roomManager) {
     return targetId;
   }
 
-  socket.on('voice:join', (ack) => {
+  socket.on('voice:join', (payloadOrAck, maybeAck) => {
+    const ack = extractAck(payloadOrAck, maybeAck);
     const room = roomManager.getRoomBySocket(socket.id);
     const player = roomManager.getPlayerBySocket(room, socket.id);
     if (!room || !player) {
-      if (typeof ack === 'function') ack({ ok: false, error: 'Not in a room' });
+      if (ack) ack({ ok: false, error: 'Not in a room' });
       return;
     }
 
@@ -28,7 +35,7 @@ function registerVoiceSignaling(io, socket, roomManager) {
     socket.to(room.code).emit('voice:peer-joined', { peerId: player.id });
     broadcastVoiceState(room);
 
-    if (typeof ack === 'function') {
+    if (ack) {
       ack({
         ok: true,
         selfPeerId: player.id,
@@ -48,7 +55,7 @@ function registerVoiceSignaling(io, socket, roomManager) {
     broadcastVoiceState(room);
   });
 
-  socket.on('voice:offer', ({ to, sdp }) => {
+  socket.on('voice:offer', ({ to, sdp } = {}) => {
     const room = roomManager.getRoomBySocket(socket.id);
     const fromPlayer = roomManager.getPlayerBySocket(room, socket.id);
     const targetSocket = resolveTargetSocket(room, to);
@@ -56,7 +63,7 @@ function registerVoiceSignaling(io, socket, roomManager) {
     io.to(targetSocket).emit('voice:offer', { from: fromPlayer.id, sdp });
   });
 
-  socket.on('voice:answer', ({ to, sdp }) => {
+  socket.on('voice:answer', ({ to, sdp } = {}) => {
     const room = roomManager.getRoomBySocket(socket.id);
     const fromPlayer = roomManager.getPlayerBySocket(room, socket.id);
     const targetSocket = resolveTargetSocket(room, to);
@@ -64,7 +71,7 @@ function registerVoiceSignaling(io, socket, roomManager) {
     io.to(targetSocket).emit('voice:answer', { from: fromPlayer.id, sdp });
   });
 
-  socket.on('voice:ice-candidate', ({ to, candidate }) => {
+  socket.on('voice:ice-candidate', ({ to, candidate } = {}) => {
     const room = roomManager.getRoomBySocket(socket.id);
     const fromPlayer = roomManager.getPlayerBySocket(room, socket.id);
     const targetSocket = resolveTargetSocket(room, to);
@@ -72,7 +79,7 @@ function registerVoiceSignaling(io, socket, roomManager) {
     io.to(targetSocket).emit('voice:ice-candidate', { from: fromPlayer.id, candidate });
   });
 
-  socket.on('voice:mute', ({ muted }) => {
+  socket.on('voice:mute', ({ muted } = {}) => {
     const room = roomManager.getRoomBySocket(socket.id);
     const player = roomManager.getPlayerBySocket(room, socket.id);
     if (!room || !player || !room.voicePeers.has(player.id)) return;
@@ -82,7 +89,7 @@ function registerVoiceSignaling(io, socket, roomManager) {
     broadcastVoiceState(room);
   });
 
-  socket.on('voice:speaking', ({ speaking }) => {
+  socket.on('voice:speaking', ({ speaking } = {}) => {
     const room = roomManager.getRoomBySocket(socket.id);
     const player = roomManager.getPlayerBySocket(room, socket.id);
     if (!room || !player || !room.voicePeers.has(player.id)) return;

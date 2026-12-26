@@ -1,12 +1,13 @@
 const indianRummy = require('./indianRummy');
 const ginRummy = require('./ginRummy');
 const hazari = require('./hazari');
+const twentyNine = require('./twentyNine');
 
-// Registry makes it easy to plug in a 4th custom game later
 const GAME_ENGINES = {
   indian_rummy: indianRummy,
   gin_rummy: ginRummy,
   hazari: hazari,
+  twenty_nine: twentyNine,
 };
 
 function getGameEngine(gameId) {
