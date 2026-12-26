@@ -374,6 +374,10 @@ function getClientView(state, playerId) {
     })),
     winnerId: state.winnerId,
     matchWinnerId: state.matchWinnerId,
+    revealedHands:
+      state.phase === 'round_over' || state.phase === 'match_over'
+        ? state.hands
+        : null,
     lastAction: state.lastAction,
     showdown: state.showdown,
   };

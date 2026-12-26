@@ -11,6 +11,8 @@ class OfflinePlayerInfo {
 }
 
 class OfflineIndianRummyEngine {
+  static const int matchBustScore = 250;
+
   List<OfflinePlayerInfo> players = [];
   Map<String, List<PlayingCardModel>> hands = {};
   List<PlayingCardModel> closedDeck = [];
@@ -18,12 +20,15 @@ class OfflineIndianRummyEngine {
   PlayingCardModel? wildCard;
   int wildRank = 1;
   int currentTurnIndex = 0;
-  String phase = 'draw'; // draw | discard | round_over
+  String phase = 'draw'; // draw | discard | round_over | match_over
   Map<String, bool> dropped = {};
   Map<String, int> turnCounts = {};
   Map<String, int> roundScores = {};
   Map<String, int> totalScores = {};
   String? winnerId;
+  String? matchWinnerId;
+  List<String> bustedPlayerIds = [];
+  bool isGDeclare = false;
 
   void startNewGame(List<OfflinePlayerInfo> playerList, {bool resetTotals = true}) {
     players = playerList;
@@ -51,10 +56,14 @@ class OfflineIndianRummyEngine {
     currentTurnIndex = 0;
     phase = 'draw';
     winnerId = null;
+    matchWinnerId = null;
+    bustedPlayerIds = [];
+    isGDeclare = false;
   }
 
   String get currentTurnPlayerId => players[currentTurnIndex].id;
-  bool get isCurrentTurnBot => phase != 'round_over' && players[currentTurnIndex].isBot;
+  bool get isCurrentTurnBot =>
+      phase != 'round_over' && phase != 'match_over' && players[currentTurnIndex].isBot;
 
   void _reshuffleIfNeeded() {
     if (closedDeck.isNotEmpty || openDeck.length <= 1) return;
@@ -92,23 +101,35 @@ class OfflineIndianRummyEngine {
     return total == 13 && invalid == 0 && pure >= 1 && (pure + impure) >= 2;
   }
 
-  int _calculateLoserPenalty(List<PlayingCardModel> hand) {
-    final fallback = hand.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
-    final cappedFallback = fallback > 80 ? 80 : fallback;
-    final auto = _tryAutoGroupPartial(hand);
+  bool _isAllRunsDeclare(List<List<PlayingCardModel>> groups) {
+    if (groups.length < 2) return false;
     var hasPure = false;
-    var unmelded = 0;
-    for (final g in auto) {
+    for (final g in groups) {
       final t = CardHelpers.classifyRummyGroup(g, wildRank);
       if (t == 'pure') {
         hasPure = true;
-      } else if (t == 'invalid') {
+      } else if (t != 'impure') {
+        return false; // sets or invalid disqualify G
+      }
+    }
+    return hasPure;
+  }
+
+  int _calculateLoserPenalty(List<PlayingCardModel> hand, {int multiplier = 1}) {
+    final fallback = hand.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
+    final cappedFallback = fallback > 80 ? 80 : fallback;
+    final auto = _tryAutoGroupPartial(hand);
+    // NEW RULE: ONLY ungrouped / open (invalid) cards count!
+    var unmelded = 0;
+    for (final g in auto) {
+      final t = CardHelpers.classifyRummyGroup(g, wildRank);
+      if (t == 'invalid') {
         unmelded += g.fold<int>(0, (s, c) => s + OfflineCards.indianRummyPoint(c, wildRank));
       }
     }
-    if (!hasPure) return cappedFallback;
-    final capped = unmelded > 80 ? 80 : unmelded;
-    return capped < cappedFallback ? capped : cappedFallback;
+    final base = unmelded > 80 ? 80 : unmelded;
+    final chosen = base < cappedFallback ? base : cappedFallback;
+    return chosen * multiplier;
   }
 
   List<List<PlayingCardModel>> _tryAutoGroupPartial(List<PlayingCardModel> cards) {
@@ -158,25 +179,41 @@ class OfflineIndianRummyEngine {
     return groups;
   }
 
-  void _finishRound(String winId) {
-    phase = 'round_over';
+  void _finishRound(String winId, {bool isG = false}) {
     winnerId = winId;
+    isGDeclare = isG;
+    final multiplier = isG ? 2 : 1;
+
     for (final p in players) {
       if (p.id == winId) {
         roundScores[p.id] = 0;
       } else if (dropped[p.id] != true) {
         final hand = hands[p.id] ?? [];
-        roundScores[p.id] = _calculateLoserPenalty(hand);
+        roundScores[p.id] = _calculateLoserPenalty(hand, multiplier: multiplier);
       }
       totalScores[p.id] = (totalScores[p.id] ?? 0) + (roundScores[p.id] ?? 0);
+    }
+
+    bustedPlayerIds = players
+        .where((p) => (totalScores[p.id] ?? 0) >= matchBustScore)
+        .map((p) => p.id)
+        .toList();
+    if (bustedPlayerIds.isNotEmpty) {
+      phase = 'match_over';
+      final sorted = [...players]
+        ..sort((a, b) => (totalScores[a.id] ?? 0).compareTo(totalScores[b.id] ?? 0));
+      matchWinnerId = sorted.first.id;
+    } else {
+      phase = 'round_over';
+      matchWinnerId = null;
     }
   }
 
   Map<String, dynamic> handleAction(String playerId, Map<String, dynamic> action) {
     final type = action['type']?.toString() ?? '';
-    if (phase == 'round_over') {
+    if (phase == 'round_over' || phase == 'match_over') {
       if (type == 'next_round') {
-        startNewGame(players, resetTotals: false);
+        startNewGame(players, resetTotals: phase == 'match_over');
         return {'ok': true};
       }
       return {'ok': false, 'error': 'Round is over'};
@@ -251,14 +288,18 @@ class OfflineIndianRummyEngine {
       }
 
       var valid = _validateDeclarationGroups(resolved);
+      var winningGroups = resolved;
       if (!valid) {
         final auto = _tryAutoGroup13(hand);
-        if (auto != null && _validateDeclarationGroups(auto)) valid = true;
+        if (auto != null && _validateDeclarationGroups(auto)) {
+          valid = true;
+          winningGroups = auto;
+        }
       }
 
       if (valid) {
         openDeck.add(finish);
-        _finishRound(playerId);
+        _finishRound(playerId, isG: _isAllRunsDeclare(winningGroups));
       } else {
         openDeck.add(finish);
         dropped[playerId] = true;
@@ -415,7 +456,25 @@ class OfflineIndianRummyEngine {
               ))
           .toList(),
       winnerId: winnerId,
-      raw: const {},
+      raw: {
+        'bustScore': matchBustScore,
+        'matchWinnerId': matchWinnerId,
+        'bustedPlayerIds': bustedPlayerIds,
+        'isGDeclare': isGDeclare,
+        'revealedHands': (phase == 'round_over' || phase == 'match_over')
+            ? {
+                for (final p in players)
+                  p.id: (hands[p.id] ?? [])
+                      .map((c) => {
+                            'id': c.id,
+                            'suit': c.suit,
+                            'rank': c.rank,
+                            'isJoker': c.isJoker,
+                          })
+                      .toList(),
+              }
+            : null,
+      },
     );
   }
 }

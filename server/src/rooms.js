@@ -202,9 +202,17 @@ class RoomManager {
           gs.lastAction = { playerId, type: 'drop', penalty: 40, reason: 'timeout' };
           const remaining = gs.players.filter((p) => !gs.dropped[p.id]);
           if (remaining.length === 1) {
-            gs.phase = 'round_over';
-            gs.winnerId = remaining[0].id;
+            const bustScore = 250;
             gs.totalScores[playerId] = (gs.totalScores[playerId] || 0) + 40;
+            gs.winnerId = remaining[0].id;
+            gs.phase = gs.totalScores[playerId] >= bustScore ? 'match_over' : 'round_over';
+            gs.bustedPlayerIds = gs.totalScores[playerId] >= bustScore ? [playerId] : [];
+            gs.matchWinnerId = gs.totalScores[playerId] >= bustScore ? remaining[0].id : null;
+            gs.declarationInfo = {
+              winnerId: remaining[0].id,
+              reason: 'timeout_win',
+              revealedHands: { ...gs.hands },
+            };
           }
         }
         autoAction = 'auto_drop';

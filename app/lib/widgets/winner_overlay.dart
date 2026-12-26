@@ -2,11 +2,13 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/card_model.dart';
 import '../models/game_state.dart';
 import '../theme/app_theme.dart';
+import 'playing_card.dart';
 
 class _ConfettiPiece {
-  final double x; // 0..1
+  final double x;
   final double speed;
   final double delay;
   final double drift;
@@ -95,17 +97,144 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
     super.dispose();
   }
 
+  Map<String, List<PlayingCardModel>> _extractRevealedHands() {
+    final result = <String, List<PlayingCardModel>>{};
+    dynamic rawHands = widget.game.raw['revealedHands'];
+    if (rawHands == null && widget.game.raw['declarationInfo'] is Map) {
+      rawHands = (widget.game.raw['declarationInfo'] as Map)['revealedHands'];
+    }
+    if (rawHands == null && widget.game.raw['showdown'] is Map) {
+      rawHands = (widget.game.raw['showdown'] as Map)['revealedHands'];
+    }
+    if (rawHands is Map) {
+      rawHands.forEach((key, value) {
+        if (value is List) {
+          result[key.toString()] = value
+              .map((e) => PlayingCardModel.fromJson(Map<String, dynamic>.from(e as Map)))
+              .toList();
+        }
+      });
+    }
+    return result;
+  }
+
+  void _showAllCardsSheet(BuildContext context, Map<String, List<PlayingCardModel>> hands) {
+    final s = widget.strings;
+    final wildRank = widget.game.wildRank;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.pureWhite,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SizedBox(
+        height: MediaQuery.of(context).size.height * 0.72,
+        child: Column(
+          children: [
+            const SizedBox(height: 10),
+            Container(
+              width: 42,
+              height: 4,
+              decoration: BoxDecoration(color: Colors.black26, borderRadius: BorderRadius.circular(2)),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              s.isBn ? '🃏 সবার শেষ কার্ড' : '🃏 All Players’ Final Cards',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: AppTheme.crimson),
+            ),
+            const Divider(height: 20),
+            Expanded(
+              child: ListView.separated(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+                itemCount: widget.game.players.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 10),
+                itemBuilder: (_, i) {
+                  final p = widget.game.players[i];
+                  final cards = hands[p.id] ?? [];
+                  final isWin = p.id == widget.game.winnerId;
+                  return Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: isWin ? const Color(0xFFFFF8E1) : AppTheme.ivory,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: isWin ? AppTheme.gold : AppTheme.crimson.withValues(alpha: 0.2),
+                        width: isWin ? 1.8 : 1,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              '${isWin ? "👑 " : ""}${p.name}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w900,
+                                color: isWin ? AppTheme.crimson : AppTheme.ink,
+                              ),
+                            ),
+                            Text(
+                              '+${p.roundScore} (${s.score}: ${p.totalScore})',
+                              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.inkMuted),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        if (cards.isEmpty)
+                          Text(
+                            s.isBn ? 'কার্ড পাওয়া যায়নি' : 'No cards available',
+                            style: const TextStyle(fontSize: 12, color: AppTheme.inkMuted),
+                          )
+                        else
+                          SizedBox(
+                            height: 68,
+                            child: ListView.separated(
+                              scrollDirection: Axis.horizontal,
+                              itemCount: cards.length,
+                              separatorBuilder: (_, __) => const SizedBox(width: 4),
+                              itemBuilder: (_, ci) {
+                                final c = cards[ci];
+                                final isWild = widget.game.gameId == 'indian_rummy' &&
+                                    (c.isJoker || (wildRank != null && c.rank == wildRank));
+                                return PlayingCardWidget(card: c, isWild: isWild, width: 44, height: 64);
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = widget.strings;
-    final matches = widget.game.players.where((p) => p.id == widget.game.winnerId);
-    final winner = matches.isNotEmpty ? matches.first : null;
+    final isMatchOver = widget.game.phase == 'match_over';
+    final isG = widget.game.raw['isGDeclare'] == true;
+    final bustedIds = ((widget.game.raw['bustedPlayerIds'] as List<dynamic>?) ?? [])
+        .map((e) => e.toString())
+        .toSet();
+    final matchWinnerId = widget.game.raw['matchWinnerId']?.toString() ?? widget.game.winnerId;
+
+    final roundWinnerMatch = widget.game.players.where((p) => p.id == widget.game.winnerId);
+    final roundWinner = roundWinnerMatch.isNotEmpty ? roundWinnerMatch.first : null;
+    final matchWinnerMatch = widget.game.players.where((p) => p.id == matchWinnerId);
+    final matchWinner = matchWinnerMatch.isNotEmpty ? matchWinnerMatch.first : roundWinner;
     final iWon = widget.game.winnerId != null && widget.game.winnerId == widget.myId;
+    final revealedHands = _extractRevealedHands();
 
     return Stack(
       alignment: Alignment.center,
       children: [
-        // Full confetti + card-suit particle shower behind the celebration card
         Positioned.fill(
           child: IgnorePointer(
             child: AnimatedBuilder(
@@ -145,8 +274,8 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                     CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut),
                   ),
                   child: Container(
-                    width: 68,
-                    height: 68,
+                    width: 66,
+                    height: 66,
                     alignment: Alignment.center,
                     decoration: const BoxDecoration(
                       shape: BoxShape.circle,
@@ -156,31 +285,37 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                         end: Alignment.bottomRight,
                       ),
                     ),
-                    child: Text(iWon ? '👑' : '🏆', style: const TextStyle(fontSize: 36)),
+                    child: Text(iWon ? '👑' : '🏆', style: const TextStyle(fontSize: 34)),
                   ),
+                ),
+                const SizedBox(height: 8),
+                if (isG)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 6),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: AppTheme.crimson,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Text(
+                      s.isBn ? '🔥 G ডিক্লেয়ার! পয়েন্ট ডাবল (×2)' : '🔥 G Declare! Double Penalty (×2)',
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                Text(
+                  isMatchOver
+                      ? (s.isBn ? '🏁 ম্যাচ শেষ! (২৫০+)' : '🏁 Match Over! (250+)')
+                      : iWon
+                          ? (s.isBn ? 'অভিনন্দন! আপনি জিতেছেন! 🎉' : 'You Won! 🎉')
+                          : '🎊 ${s.winner}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppTheme.crimson),
+                ),
+                Text(
+                  (isMatchOver ? matchWinner?.name : roundWinner?.name) ?? '-',
+                  style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: AppTheme.ink),
                 ),
                 const SizedBox(height: 10),
-                Text(
-                  iWon
-                      ? (s.isBn ? 'অভিনন্দন! আপনি জিতেছেন! 🎉' : 'You Won! 🎉')
-                      : '🎊 ${s.winner}',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.crimson,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  winner?.name ?? '-',
-                  style: const TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    color: AppTheme.ink,
-                  ),
-                ),
-                const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
@@ -190,6 +325,7 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                   child: Column(
                     children: widget.game.players.map((p) {
                       final isWin = p.id == widget.game.winnerId;
+                      final busted = bustedIds.contains(p.id);
                       return Padding(
                         padding: const EdgeInsets.symmetric(vertical: 3),
                         child: Row(
@@ -197,22 +333,26 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                           children: [
                             Row(
                               children: [
-                                Text(isWin ? '🥇 ' : '• ', style: const TextStyle(fontSize: 13)),
+                                Text(busted ? '❌ ' : (isWin ? '🥇 ' : '• '), style: const TextStyle(fontSize: 13)),
                                 Text(
                                   p.name,
                                   style: TextStyle(
-                                    fontWeight: isWin ? FontWeight.w900 : FontWeight.w600,
-                                    color: isWin ? AppTheme.crimson : AppTheme.ink,
+                                    fontWeight: isWin || busted ? FontWeight.w900 : FontWeight.w600,
+                                    color: busted
+                                        ? AppTheme.danger
+                                        : isWin
+                                            ? AppTheme.crimson
+                                            : AppTheme.ink,
                                   ),
                                 ),
                               ],
                             ),
                             Text(
-                              '+${p.roundScore}  (${s.score}: ${p.totalScore})',
-                              style: const TextStyle(
+                              '+${p.roundScore}  (${s.score}: ${p.totalScore}${busted ? " • OUT" : ""})',
+                              style: TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
-                                color: AppTheme.inkMuted,
+                                color: busted ? AppTheme.danger : AppTheme.inkMuted,
                               ),
                             ),
                           ],
@@ -221,13 +361,24 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                     }).toList(),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                if (revealedHands.isNotEmpty) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => _showAllCardsSheet(context, revealedHands),
+                      icon: const Icon(Icons.visibility_rounded, size: 18),
+                      label: Text(s.isBn ? 'সবার কার্ড দেখুন' : 'View All Cards'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
                     onPressed: widget.onNextRound,
                     icon: const Icon(Icons.refresh_rounded),
-                    label: Text(s.nextRound),
+                    label: Text(isMatchOver ? (s.isBn ? 'নতুন ম্যাচ' : 'New Match') : s.nextRound),
                   ),
                 ),
               ],

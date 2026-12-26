@@ -237,8 +237,24 @@ function autoPartitionHand(hand, wildRank) {
   return groups;
 }
 
-function calculateLoserPenalty(groups, hand, wildRank) {
-  const fallbackAll = () =>
+const MATCH_BUST_SCORE = 250;
+
+function isAllRunsDeclare(groups, wildRank) {
+  if (!Array.isArray(groups) || groups.length < 2) return false;
+  let hasPure = false;
+  for (const g of groups) {
+    const type = classifyGroup(g, wildRank);
+    if (type === 'pure_sequence') {
+      hasPure = true;
+    } else if (type !== 'impure_sequence') {
+      return false; // sets or invalid disqualify "G" (color-run only)
+    }
+  }
+  return hasPure;
+}
+
+function calculateLoserPenalty(groups, hand, wildRank, { multiplier = 1 } = {}) {
+  const rawAll = () =>
     Math.min(
       80,
       hand.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0)
@@ -248,23 +264,19 @@ function calculateLoserPenalty(groups, hand, wildRank) {
   if (Array.isArray(groups) && groups.length > 0) candidateList.push(groups);
   candidateList.push(autoPartitionHand(hand, wildRank));
 
-  let best = fallbackAll();
+  // New rule: ONLY ungrouped / open (invalid) cards count — whether or not pure sequence is complete
+  let best = rawAll();
   for (const cand of candidateList) {
-    let hasPure = false;
     let unmeldedPoints = 0;
     for (const g of cand) {
       const type = classifyGroup(g, wildRank);
-      if (type === 'pure_sequence') {
-        hasPure = true;
-      } else if (type === 'invalid') {
+      if (type === 'invalid') {
         unmeldedPoints += g.reduce((sum, c) => sum + indianRummyPoint(c, wildRank), 0);
       }
     }
-    if (hasPure) {
-      best = Math.min(best, Math.min(80, unmeldedPoints));
-    }
+    best = Math.min(best, Math.min(80, unmeldedPoints));
   }
-  return best;
+  return best * multiplier;
 }
 
 function resolveGroupsFromIds(hand, groupIds) {
@@ -339,43 +351,70 @@ function createInitialState(players, existingTotals = {}) {
     turnCounts,
     roundScores,
     totalScores,
+    bustScore: MATCH_BUST_SCORE,
     winnerId: null,
+    matchWinnerId: null,
+    bustedPlayerIds: [],
+    isGDeclare: false,
     lastAction: null,
     declarationInfo: null,
   };
 }
 
-function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}) {
-  state.phase = 'round_over';
+function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}, { isGDeclare = false } = {}) {
   state.winnerId = winnerId;
+  state.isGDeclare = Boolean(isGDeclare);
+  const multiplier = isGDeclare ? 2 : 1;
 
   for (const p of state.players) {
     if (p.id === winnerId) {
       state.roundScores[p.id] = 0;
     } else if (state.dropped[p.id]) {
-      // Already assigned when dropped
+      // Dropped players keep their assigned drop/wrong-show penalty
     } else {
       const penalty = calculateLoserPenalty(
         declaredGroupsByPlayer[p.id],
         state.hands[p.id],
-        state.wildRank
+        state.wildRank,
+        { multiplier }
       );
       state.roundScores[p.id] = penalty;
     }
     state.totalScores[p.id] += state.roundScores[p.id];
   }
 
+  // Check 250-point match bust rule: first to >= 250 LOSES; lowest score WINS match
+  const bustedIds = state.players
+    .filter((p) => (state.totalScores[p.id] || 0) >= MATCH_BUST_SCORE)
+    .map((p) => p.id);
+
+  if (bustedIds.length > 0) {
+    state.phase = 'match_over';
+    state.bustedPlayerIds = bustedIds;
+    const sorted = [...state.players].sort(
+      (a, b) => (state.totalScores[a.id] || 0) - (state.totalScores[b.id] || 0)
+    );
+    state.matchWinnerId = sorted[0].id;
+  } else {
+    state.phase = 'round_over';
+    state.bustedPlayerIds = [];
+    state.matchWinnerId = null;
+  }
+
   state.declarationInfo = {
     winnerId,
     reason,
+    isGDeclare: state.isGDeclare,
+    multiplier,
     revealedHands: { ...state.hands },
   };
 }
 
 function handleAction(state, playerId, action) {
-  if (state.phase === 'round_over') {
+  if (state.phase === 'round_over' || state.phase === 'match_over') {
     if (action.type === 'next_round') {
-      return { ok: true, state: createInitialState(state.players, state.totalScores) };
+      const totals = state.phase === 'match_over' ? {} : state.totalScores;
+      return { ok: true, state: createInitialState(state.players, totals) };
     }
     return { ok: false, error: 'Round is already over' };
   }
@@ -481,9 +520,16 @@ function handleAction(state, playerId, action) {
     }
 
     if (result.valid) {
+      const isG = isAllRunsDeclare(winningGroups, state.wildRank);
       state.openDeck.push(finishCard);
-      state.lastAction = { playerId, type: 'declare', valid: true };
-      finishRound(state, playerId, 'valid_declare', { [playerId]: winningGroups });
+      state.lastAction = { playerId, type: 'declare', valid: true, isGDeclare: isG };
+      finishRound(
+        state,
+        playerId,
+        isG ? 'g_declare' : 'valid_declare',
+        { [playerId]: winningGroups },
+        { isGDeclare: isG }
+      );
       return { ok: true, state };
     }
 
@@ -527,6 +573,14 @@ function getClientView(state, playerId) {
       totalScore: state.totalScores[p.id] || 0,
     })),
     winnerId: state.winnerId,
+    matchWinnerId: state.matchWinnerId,
+    bustScore: MATCH_BUST_SCORE,
+    bustedPlayerIds: state.bustedPlayerIds || [],
+    isGDeclare: Boolean(state.isGDeclare),
+    revealedHands:
+      state.phase === 'round_over' || state.phase === 'match_over'
+        ? state.hands
+        : null,
     lastAction: state.lastAction,
     declarationInfo: state.declarationInfo,
   };
@@ -547,4 +601,6 @@ module.exports = {
   validateDeclaration,
   calculateLoserPenalty,
   autoPartitionHand,
+  isAllRunsDeclare,
+  MATCH_BUST_SCORE,
 };

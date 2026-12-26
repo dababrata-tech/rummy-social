@@ -278,6 +278,10 @@ function getClientView(state, playerId) {
       totalScore: state.totalScores[p.id] || 0,
     })),
     groupResults: state.groupResults,
+    revealedHands:
+      state.phase === 'round_over' || state.phase === 'match_over'
+        ? state.hands
+        : null,
     winnerId: state.winnerId,
     matchWinnerId: state.matchWinnerId,
   };

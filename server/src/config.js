@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 5,
-    versionName: env.APP_VERSION_NAME || '1.4.0',
+    versionCode: Number(env.APP_VERSION_CODE) || 6,
+    versionName: env.APP_VERSION_NAME || '1.5.0',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'টুয়েন্টি নাইন (29) গেম যুক্ত, ভয়েস কল সার্ভার টাইমআউট ফিক্স, রামি/জিন পয়েন্ট ফিক্স, টার্ন সাউন্ড, ফুল-ব্লিড জোকার কার্ড ব্যাক ও পরিষ্কার কালার থিম!',
+      'নতুন রামি নিয়ম: শুধু খোলা কার্ডের পয়েন্ট, ২৫০ পয়েন্টে ম্যাচ শেষ, G (কালার রান) ডিক্লেয়ারে ডাবল (×2) পয়েন্ট, খেলা শেষে সবার কার্ড দেখা এবং প্রফেশনাল নিয়ম গাইড!',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'New Twenty-Nine (29) game, voice call timeout fix, Rummy/Gin scoring fixes, turn notification sound, full-bleed Joker card back & improved contrast!',
+      'New Rummy rules: ungrouped cards only, 250-pt match bust, G (all-runs) x2 double penalty, view all players’ cards after round, and pro Rules guide!',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }

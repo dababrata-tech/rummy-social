@@ -108,3 +108,49 @@ test('Voice signaling voice:join invokes ack even when client sends ({}, ack)', 
   assert.equal(ackResp.ok, true);
   assert.equal(ackResp.selfPeerId, 'u1');
 });
+
+test('Indian Rummy G (all-runs) declare doubles loser open-card penalty & 250 busts match', () => {
+  const players = [
+    { id: 'w', name: 'Winner' },
+    { id: 'l', name: 'Loser' },
+  ];
+  const state = indianRummy.createInitialState(players, { w: 0, l: 230 });
+  state.wildRank = 9;
+  state.phase = 'discard';
+  state.currentTurnIndex = 0;
+
+  // All color runs (pure + impure, zero sets) => G declaration (x2)!
+  const allRuns13 = [
+    c('H', 2), c('H', 3), c('H', 4), c('H', 5),     // pure run (4)
+    c('S', 6), c('S', 7), c('C', 9),                // impure run w/ wild 9 (3)
+    c('D', 10), c('D', 11), c('D', 12),             // pure run (3)
+    c('C', 2), c('C', 3), c('C', 4),                // pure run (3)
+  ];
+  const finish = c('S', 13);
+  state.hands.w = [...allRuns13, finish];
+  // Loser has NO pure sequence, only a SET (S8-H8-D8) + open K♠ (10) & 5♦ (5) => open = 15, doubled (G) = 30!
+  state.hands.l = [
+    c('S', 8, '1'), c('H', 8, '1'), c('D', 8, '1'), // valid set -> excluded from penalty!
+    c('S', 13, '1'), c('D', 5, '1'),                // open = 15
+  ];
+
+  const res = indianRummy.handleAction(state, 'w', {
+    type: 'declare',
+    finishCardId: finish.id,
+    groups: [
+      allRuns13.slice(0, 4).map((x) => x.id),
+      allRuns13.slice(4, 7).map((x) => x.id),
+      allRuns13.slice(7, 10).map((x) => x.id),
+      allRuns13.slice(10, 13).map((x) => x.id),
+    ],
+  });
+  assert.equal(res.ok, true);
+  assert.equal(state.isGDeclare, true);
+  assert.equal(state.roundScores.w, 0);
+  assert.equal(state.roundScores.l, 30); // 15 * 2 = 30!
+  assert.equal(state.totalScores.l, 260); // >= 250 -> match_over!
+  assert.equal(state.phase, 'match_over');
+  assert.deepEqual(state.bustedPlayerIds, ['l']);
+  assert.equal(state.matchWinnerId, 'w');
+  assert.ok(state.declarationInfo.revealedHands.l.length === 5);
+});

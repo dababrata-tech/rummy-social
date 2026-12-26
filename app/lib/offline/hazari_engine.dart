@@ -225,7 +225,21 @@ class OfflineHazariEngine {
               ))
           .toList(),
       winnerId: winnerId,
-      raw: const {},
+      raw: {
+        'revealedHands': (phase == 'round_over' || phase == 'match_over')
+            ? {
+                for (final p in players)
+                  p.id: (hands[p.id] ?? [])
+                      .map((c) => {
+                            'id': c.id,
+                            'suit': c.suit,
+                            'rank': c.rank,
+                            'isJoker': c.isJoker,
+                          })
+                      .toList(),
+              }
+            : null,
+      },
     );
   }
 }
