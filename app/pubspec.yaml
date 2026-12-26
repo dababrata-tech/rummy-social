@@ -1,7 +1,7 @@
 name: rummy
 description: Rummy (রামি) - Multi-game Android card app with real-time chat and WebRTC voice call
 publish_to: 'none'
-version: 1.2.0+3
+version: 1.3.0+4
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -27,3 +27,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/sounds/
+    - assets/images/

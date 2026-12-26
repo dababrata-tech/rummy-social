@@ -69,11 +69,11 @@ class ProfileScreen extends StatelessWidget {
             children: [
               Text(
                 s.tabProfile,
-                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
               ),
               IconButton(
                 onPressed: () => _openSettings(context),
-                icon: const Icon(Icons.settings_rounded, color: AppTheme.goldSoft),
+                icon: const Icon(Icons.settings_rounded, color: Colors.white),
                 tooltip: s.isBn ? 'সেটিংস' : 'Settings',
               ),
             ],

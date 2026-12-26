@@ -108,7 +108,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
           children: [
             Text(
               s.tabFriends,
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white),
             ),
             const SizedBox(height: 12),
 

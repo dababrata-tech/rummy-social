@@ -16,6 +16,7 @@ import '../widgets/floating_emoji.dart';
 import '../widgets/playing_card.dart';
 import '../widgets/rules_sheet.dart';
 import '../widgets/voice_bar.dart';
+import '../widgets/winner_overlay.dart';
 
 class GameTableScreen extends StatefulWidget {
   final AppStrings strings;
@@ -95,6 +96,42 @@ class _GameTableScreenState extends State<GameTableScreen> {
     });
   }
 
+  void _moveSelectedToGroup(int groupIndex) {
+    if (_selectedIds.isEmpty) return;
+    context.read<SoundService>().playTap();
+    setState(() {
+      for (final g in _groups) {
+        g.removeWhere((id) => _selectedIds.contains(id));
+      }
+      if (groupIndex >= 0 && groupIndex < _groups.length) {
+        _groups[groupIndex].addAll(_selectedIds);
+      } else {
+        _groups.add(_selectedIds.toList());
+      }
+      _groups.removeWhere((g) => g.isEmpty);
+      _selectedIds.clear();
+    });
+  }
+
+  void _removeSelectedFromGroups() {
+    if (_selectedIds.isEmpty) return;
+    context.read<SoundService>().playTap();
+    setState(() {
+      for (final g in _groups) {
+        g.removeWhere((id) => _selectedIds.contains(id));
+      }
+      _groups.removeWhere((g) => g.isEmpty);
+      _selectedIds.clear();
+    });
+  }
+
+  bool get _hasSelectedInGroup {
+    for (final g in _groups) {
+      if (g.any((id) => _selectedIds.contains(id))) return true;
+    }
+    return false;
+  }
+
   List<List<String>> _buildDeclareGroups(List<PlayingCardModel> hand, String finishCardId) {
     final remainingIds = hand.map((c) => c.id).where((id) => id != finishCardId).toSet();
     final result = <List<String>>[];
@@ -165,7 +202,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
               gradient: RadialGradient(
                 center: Alignment.center,
                 radius: 1.15,
-                colors: [AppTheme.feltLight, AppTheme.feltGreen, AppTheme.feltDark],
+                colors: [Color(0xFF9E1128), Color(0xFF6E081A), Color(0xFF3E040F)],
               ),
             ),
             child: SafeArea(
@@ -255,7 +292,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
                                 children: [
                                   Text(
                                     gp.name + (gp.id == myId ? ' (You)' : ''),
-                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white),
                                   ),
                                   if (rp?.inVoice == true) ...[
                                     const SizedBox(width: 4),
@@ -273,7 +310,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
                                     : '${s.score}: ${gp.totalScore} • ${gp.cardCount}🃏',
                                 style: TextStyle(
                                   fontSize: 10,
-                                  color: offline ? AppTheme.danger : AppTheme.textMuted,
+                                  color: offline ? const Color(0xFFFFB4B4) : Colors.white70,
                                 ),
                               ),
                             ],
@@ -291,7 +328,12 @@ class _GameTableScreenState extends State<GameTableScreen> {
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
                         child: isRoundOver
-                            ? _buildRoundOverCard(socket, game, s)
+                            ? WinnerCelebrationCard(
+                                game: game,
+                                strings: s,
+                                myId: myId,
+                                onNextRound: () => _sendAction(socket, {'type': 'next_round'}),
+                              )
                             : game.gameId == 'hazari'
                                 ? _buildHazariCenter(socket, game, s)
                                 : _buildDeckCenter(socket, game, isMyTurn, s),
@@ -365,7 +407,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
                       : null,
                 ),
                 const SizedBox(height: 4),
-                Text('${s.closedDeck} (${game.closedDeckCount})', style: const TextStyle(fontSize: 11)),
+                Text('${s.closedDeck} (${game.closedDeckCount})', style: const TextStyle(fontSize: 11, color: Colors.white)),
               ],
             ),
             const SizedBox(width: 20),
@@ -380,7 +422,7 @@ class _GameTableScreenState extends State<GameTableScreen> {
                       : null,
                 ),
                 const SizedBox(height: 4),
-                Text(s.openDeck, style: const TextStyle(fontSize: 11)),
+                Text(s.openDeck, style: const TextStyle(fontSize: 11, color: Colors.white)),
               ],
             ),
           ],
@@ -554,26 +596,56 @@ class _GameTableScreenState extends State<GameTableScreen> {
                     ? AppTheme.gold
                     : type == 'set'
                         ? const Color(0xFF60A5FA)
-                        : AppTheme.danger;
-            final label = type == 'pure'
-                ? 'Pure ✓'
-                : type == 'impure'
-                    ? 'Impure ✓'
-                    : type == 'set'
-                        ? 'Set ✓'
-                        : '${pts}p';
+                        : const Color(0xFFFF8585);
+            final isUngroupedBucket = gi >= _groups.length;
+            final label = isUngroupedBucket
+                ? (s.isBn ? 'খোলা (${pts}p)' : 'Free (${pts}p)')
+                : type == 'pure'
+                    ? 'G${gi + 1} Pure ✓'
+                    : type == 'impure'
+                        ? 'G${gi + 1} Impure ✓'
+                        : type == 'set'
+                            ? 'G${gi + 1} Set ✓'
+                            : 'G${gi + 1} (${pts}p)';
 
             return Container(
               padding: const EdgeInsets.fromLTRB(6, 4, 6, 4),
               decoration: BoxDecoration(
                 color: Colors.black38,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: badgeColor.withValues(alpha: 0.7)),
+                border: Border.all(
+                  color: (_selectedIds.isNotEmpty && !isUngroupedBucket)
+                      ? Colors.white
+                      : badgeColor.withValues(alpha: 0.75),
+                  width: (_selectedIds.isNotEmpty && !isUngroupedBucket) ? 1.8 : 1.1,
+                ),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: badgeColor)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: badgeColor)),
+                      if (_selectedIds.isNotEmpty && !isUngroupedBucket) ...[
+                        const SizedBox(width: 4),
+                        GestureDetector(
+                          onTap: () => _moveSelectedToGroup(gi),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              '+',
+                              style: TextStyle(color: AppTheme.crimson, fontWeight: FontWeight.w900, fontSize: 11),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                   const SizedBox(height: 4),
                   Row(
                     mainAxisSize: MainAxisSize.min,
@@ -675,19 +747,36 @@ class _GameTableScreenState extends State<GameTableScreen> {
             const SizedBox(width: 8),
           ],
           if (game.gameId == 'indian_rummy') ...[
-            if (_selectedIds.length >= 2) ...[
+            if (_selectedIds.isNotEmpty) ...[
               OutlinedButton(
                 onPressed: _groupSelectedCards,
-                style: OutlinedButton.styleFrom(foregroundColor: AppTheme.goldSoft),
-                child: Text(s.group),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white70),
+                ),
+                child: Text(s.isBn ? 'নতুন গ্রুপ' : 'New Group'),
+              ),
+              const SizedBox(width: 8),
+            ],
+            if (_hasSelectedInGroup) ...[
+              OutlinedButton(
+                onPressed: _removeSelectedFromGroups,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppTheme.goldSoft,
+                  side: const BorderSide(color: AppTheme.goldSoft),
+                ),
+                child: Text(s.isBn ? 'গ্রুপ থেকে সরান' : 'Remove'),
               ),
               const SizedBox(width: 8),
             ],
             if (_groups.isNotEmpty) ...[
               OutlinedButton(
                 onPressed: _clearGroups,
-                style: OutlinedButton.styleFrom(foregroundColor: AppTheme.textMuted),
-                child: Text(s.isBn ? 'আনগ্রুপ' : 'Ungroup'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white70,
+                  side: const BorderSide(color: Colors.white38),
+                ),
+                child: Text(s.isBn ? 'সব আনগ্রুপ' : 'Ungroup All'),
               ),
               const SizedBox(width: 8),
             ],
@@ -711,7 +800,10 @@ class _GameTableScreenState extends State<GameTableScreen> {
             if (isMyTurn)
               OutlinedButton(
                 onPressed: () => _sendAction(socket, {'type': 'drop'}),
-                style: OutlinedButton.styleFrom(foregroundColor: AppTheme.danger),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: const Color(0xFFFFB4B4),
+                  side: const BorderSide(color: Color(0xFFFFB4B4)),
+                ),
                 child: Text(s.drop),
               ),
           ],
@@ -729,47 +821,6 @@ class _GameTableScreenState extends State<GameTableScreen> {
             ),
           ],
         ],
-      ),
-    );
-  }
-
-  Widget _buildRoundOverCard(SocketService socket, GameViewState game, AppStrings s) {
-    final matches = game.players.where((p) => p.id == game.winnerId);
-    final winner = matches.isNotEmpty ? matches.first : null;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            children: [
-              Text(
-                '🏆 ${s.winner} ${winner?.name ?? '-'}',
-                style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.gold),
-              ),
-              const SizedBox(height: 10),
-              ...game.players.map(
-                (p) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text('+${p.roundScore}  (${s.score}: ${p.totalScore})',
-                          style: const TextStyle(color: AppTheme.goldSoft)),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              ElevatedButton.icon(
-                onPressed: () => _sendAction(socket, {'type': 'next_round'}),
-                icon: const Icon(Icons.refresh_rounded),
-                label: Text(s.nextRound),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 3,
-    versionName: env.APP_VERSION_NAME || '1.2.0',
+    versionCode: Number(env.APP_VERSION_CODE) || 4,
+    versionName: env.APP_VERSION_NAME || '1.3.0',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'অফলাইন মোড (বটের সাথে ৩টি গেম!), প্রতিটি গেমে ইনভাইট/অফলাইন পপ-আপ এবং অনলাইন প্লেয়ার তালিকা।',
+      'জোকার লাল-সাদা থিম ও নতুন আইকন, কনফেটি বিজয়ী অ্যানিমেশন, রামিতে গ্রুপে কার্ড সরানো, এবং ভয়েস কল/অডিও ফোকাস ফিক্স!',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'Offline mode vs smart bots for all 3 games, Invite/Offline picker on each game, and live online players list.',
+      'Joker red-and-white theme & app icon, confetti winner celebration, 1-tap Rummy card move between groups, and voice call audio-focus fix!',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }

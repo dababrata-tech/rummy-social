@@ -33,29 +33,38 @@ class _HomeShellState extends State<HomeShell> {
     final reqCount = socket.incomingRequests.length;
 
     return Scaffold(
+      backgroundColor: AppTheme.ivory,
       body: Stack(
         children: [
-          Container(
-            decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment.topCenter,
-                radius: 1.35,
-                colors: [AppTheme.feltLight, AppTheme.feltGreen, AppTheme.feltDark],
+          // Red header arch fading into crisp ivory-white canvas
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: 210,
+            child: Container(
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [AppTheme.crimsonDark, AppTheme.crimson],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(32)),
               ),
             ),
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                LobbyScreen(
-                  strings: s,
-                  onToggleLang: widget.onToggleLang,
-                  onOpenFriendsTab: () => setState(() => _tab = 1),
-                  onOpenProfileTab: () => setState(() => _tab = 2),
-                ),
-                FriendsScreen(strings: s),
-                ProfileScreen(strings: s, onToggleLang: widget.onToggleLang),
-              ],
-            ),
+          ),
+          IndexedStack(
+            index: _tab,
+            children: [
+              LobbyScreen(
+                strings: s,
+                onToggleLang: widget.onToggleLang,
+                onOpenFriendsTab: () => setState(() => _tab = 1),
+                onOpenProfileTab: () => setState(() => _tab = 2),
+              ),
+              FriendsScreen(strings: s),
+              ProfileScreen(strings: s, onToggleLang: widget.onToggleLang),
+            ],
           ),
 
           // Live Game Invite banner
@@ -65,10 +74,11 @@ class _HomeShellState extends State<HomeShell> {
               left: 14,
               right: 14,
               child: Card(
-                color: const Color(0xFF133A2E),
+                color: Colors.white,
+                elevation: 8,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
-                  side: const BorderSide(color: AppTheme.gold, width: 1.8),
+                  side: const BorderSide(color: AppTheme.crimson, width: 2),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -82,18 +92,18 @@ class _HomeShellState extends State<HomeShell> {
                           children: [
                             Text(
                               s.invitedTitle,
-                              style: const TextStyle(fontSize: 11, color: AppTheme.goldSoft, fontWeight: FontWeight.w700),
+                              style: const TextStyle(fontSize: 11, color: AppTheme.crimson, fontWeight: FontWeight.w800),
                             ),
                             Text(
                               '${invite.from.displayName} → ${s.gameName(invite.gameId)}',
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.ink),
                             ),
                           ],
                         ),
                       ),
                       TextButton(
                         onPressed: socket.dismissInvite,
-                        child: Text(s.decline, style: const TextStyle(color: AppTheme.danger)),
+                        child: Text(s.decline, style: const TextStyle(color: AppTheme.inkMuted)),
                       ),
                       ElevatedButton(
                         onPressed: () => socket.acceptInvite(invite),
@@ -111,8 +121,6 @@ class _HomeShellState extends State<HomeShell> {
         ],
       ),
       bottomNavigationBar: NavigationBar(
-        backgroundColor: AppTheme.feltDark,
-        indicatorColor: AppTheme.gold.withValues(alpha: 0.25),
         selectedIndex: _tab,
         onDestinationSelected: (i) {
           setState(() => _tab = i);
@@ -121,7 +129,7 @@ class _HomeShellState extends State<HomeShell> {
         destinations: [
           NavigationDestination(
             icon: const Icon(Icons.casino_outlined),
-            selectedIcon: const Icon(Icons.casino_rounded, color: AppTheme.gold),
+            selectedIcon: const Icon(Icons.casino_rounded, color: AppTheme.crimson),
             label: s.tabGames,
           ),
           NavigationDestination(
@@ -133,13 +141,13 @@ class _HomeShellState extends State<HomeShell> {
             selectedIcon: Badge(
               isLabelVisible: reqCount > 0,
               label: Text('$reqCount'),
-              child: const Icon(Icons.people_rounded, color: AppTheme.gold),
+              child: const Icon(Icons.people_rounded, color: AppTheme.crimson),
             ),
             label: s.tabFriends,
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline_rounded),
-            selectedIcon: const Icon(Icons.person_rounded, color: AppTheme.gold),
+            selectedIcon: const Icon(Icons.person_rounded, color: AppTheme.crimson),
             label: s.tabProfile,
           ),
         ],

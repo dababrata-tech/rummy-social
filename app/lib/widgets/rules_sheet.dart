@@ -49,12 +49,12 @@ class RulesSheet extends StatelessWidget {
             const SizedBox(height: 10),
             Text(
               bn ? 'খেলার নিয়ম' : 'How to Play',
-              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+              style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900, color: AppTheme.crimson),
             ),
             TabBar(
-              labelColor: AppTheme.gold,
-              unselectedLabelColor: AppTheme.textMuted,
-              indicatorColor: AppTheme.gold,
+              labelColor: AppTheme.crimson,
+              unselectedLabelColor: AppTheme.inkMuted,
+              indicatorColor: AppTheme.crimson,
               tabs: [
                 Tab(text: bn ? 'ইন্ডিয়ান রামি' : 'Indian Rummy'),
                 Tab(text: bn ? 'জিন রামি' : 'Gin Rummy'),
@@ -142,7 +142,7 @@ class RulesSheet extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.gold)),
+            Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppTheme.crimson)),
             const SizedBox(height: 6),
             Text(body, style: const TextStyle(fontSize: 13, height: 1.45, color: AppTheme.textPrimary)),
           ],

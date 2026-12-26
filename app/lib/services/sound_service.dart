@@ -8,8 +8,32 @@ class SoundService extends ChangeNotifier {
   bool enabled = true;
 
   SoundService() {
+    _configureAudioContext();
     _load();
     _player.setReleaseMode(ReleaseMode.stop);
+  }
+
+  Future<void> _configureAudioContext() async {
+    try {
+      // Never steal Android AudioFocus from WebRTC voice calls!
+      await _player.setAudioContext(
+        AudioContext(
+          android: const AudioContextAndroid(
+            isSpeakerphoneOn: true,
+            stayAwake: false,
+            contentType: AndroidContentType.sonification,
+            usageType: AndroidUsageType.game,
+            audioFocus: AndroidAudioFocus.none,
+          ),
+          iOS: AudioContextIOS(
+            category: AVAudioSessionCategory.playback,
+            options: const {AVAudioSessionOptions.mixWithOthers},
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('AudioContext config error: $e');
+    }
   }
 
   Future<void> _load() async {

@@ -131,16 +131,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(s.isBn ? 'সেটিংস' : 'Settings'),
-        backgroundColor: AppTheme.feltDark,
+        backgroundColor: AppTheme.crimson,
       ),
       body: Container(
-        decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment.topCenter,
-            radius: 1.35,
-            colors: [AppTheme.feltLight, AppTheme.feltGreen, AppTheme.feltDark],
-          ),
-        ),
+        color: AppTheme.ivory,
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -196,8 +190,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     title: Text(s.isBn ? 'ভয়েস কল স্ট্যাটাস' : 'Voice Diagnostics'),
                     subtitle: Text(
                       s.isBn
-                          ? 'স্ট্যাটাস: ${voice.callStatus} • TURN: ${socket.turnEnabled ? "চালু ✓" : "বন্ধ (শুধু Wi-Fi ভালো)"}'
-                          : 'Status: ${voice.callStatus} • TURN: ${socket.turnEnabled ? "Enabled ✓" : "Off (STUN only)"}',
+                          ? 'স্ট্যাটাস: ${voice.callStatus} • TURN: ${socket.turnEnabled ? "চালু ✓" : "বন্ধ (শুধু Wi-Fi)"}${voice.lastDiag.isNotEmpty ? "\n${voice.lastDiag}" : ""}'
+                          : 'Status: ${voice.callStatus} • TURN: ${socket.turnEnabled ? "Enabled ✓" : "Off (STUN only)"}${voice.lastDiag.isNotEmpty ? "\n${voice.lastDiag}" : ""}',
                       style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
                     ),
                   ),

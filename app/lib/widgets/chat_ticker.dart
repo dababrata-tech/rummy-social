@@ -59,9 +59,9 @@ class _ChatTickerOverlayState extends State<ChatTickerOverlay> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
-            color: AppTheme.cardSurface.withValues(alpha: 0.94),
+            color: AppTheme.crimsonDark.withValues(alpha: 0.96),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppTheme.gold.withValues(alpha: 0.6)),
+            border: Border.all(color: AppTheme.gold, width: 1.5),
             boxShadow: const [BoxShadow(color: Colors.black45, blurRadius: 8, offset: Offset(0, 3))],
           ),
           child: Row(

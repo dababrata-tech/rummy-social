@@ -101,10 +101,11 @@ class WaitingRoomScreen extends StatelessWidget {
         children: [
           Container(
             decoration: const BoxDecoration(
-              gradient: RadialGradient(
-                center: Alignment.center,
-                radius: 1.2,
-                colors: [AppTheme.feltLight, AppTheme.feltGreen, AppTheme.feltDark],
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [AppTheme.crimsonDark, AppTheme.crimson, AppTheme.ivory],
+                stops: [0.0, 0.36, 0.36],
               ),
             ),
             child: SafeArea(

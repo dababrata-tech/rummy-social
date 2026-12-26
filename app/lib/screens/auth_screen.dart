@@ -119,10 +119,11 @@ class _AuthScreenState extends State<AuthScreen> {
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
-          gradient: RadialGradient(
-            center: Alignment.topCenter,
-            radius: 1.35,
-            colors: [AppTheme.feltLight, AppTheme.feltGreen, AppTheme.feltDark],
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [AppTheme.crimsonDark, AppTheme.crimson, AppTheme.ivory],
+            stops: [0.0, 0.38, 0.38],
           ),
         ),
         child: SafeArea(
@@ -137,41 +138,45 @@ class _AuthScreenState extends State<AuthScreen> {
                     children: [
                       TextButton.icon(
                         onPressed: () => _openServerDialog(socket),
-                        icon: const Icon(Icons.dns_rounded, size: 18, color: AppTheme.goldSoft),
+                        icon: const Icon(Icons.dns_rounded, size: 18, color: Colors.white),
                         label: Text(
                           s.playAsGuest,
-                          style: const TextStyle(color: AppTheme.goldSoft, fontSize: 12),
+                          style: const TextStyle(color: Colors.white, fontSize: 12),
                         ),
                       ),
                       TextButton(
                         onPressed: widget.onToggleLang,
                         style: TextButton.styleFrom(
-                          foregroundColor: AppTheme.goldSoft,
-                          side: BorderSide(color: AppTheme.gold.withValues(alpha: 0.5)),
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white70),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
                         ),
                         child: Text(s.isBn ? 'EN' : 'বাংলা', style: const TextStyle(fontWeight: FontWeight.bold)),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 16),
-                  const Center(
-                    child: Text('🂡', style: TextStyle(fontSize: 64, color: AppTheme.goldSoft)),
+                  const SizedBox(height: 10),
+                  Center(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(22),
+                      child: Image.asset('assets/images/joker_icon.jpg', width: 92, height: 92, fit: BoxFit.cover),
+                    ),
                   ),
+                  const SizedBox(height: 10),
                   Center(
                     child: Text(
                       s.appTitle,
                       style: const TextStyle(
                         fontSize: 34,
                         fontWeight: FontWeight.w900,
-                        color: AppTheme.goldSoft,
+                        color: Colors.white,
                       ),
                     ),
                   ),
                   Center(
-                    child: Text(s.subtitle, style: const TextStyle(color: AppTheme.textMuted, fontSize: 13)),
+                    child: Text(s.subtitle, style: const TextStyle(color: Colors.white70, fontSize: 13)),
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 18),
 
                   Card(
                     child: Padding(
@@ -287,8 +292,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       );
                     },
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppTheme.goldSoft,
-                      side: BorderSide(color: AppTheme.gold.withValues(alpha: 0.6)),
+                      foregroundColor: AppTheme.crimson,
+                      side: const BorderSide(color: AppTheme.crimson, width: 1.5),
                       padding: const EdgeInsets.symmetric(vertical: 14),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                     ),

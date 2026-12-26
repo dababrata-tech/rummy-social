@@ -64,7 +64,7 @@ class _ChatSheetState extends State<ChatSheet> {
             ),
             Text(
               strings.chat,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.goldSoft),
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: AppTheme.crimson),
             ),
             const SizedBox(height: 8),
             // Emoji burst strip
@@ -118,7 +118,7 @@ class _ChatSheetState extends State<ChatSheet> {
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       constraints: const BoxConstraints(maxWidth: 260),
                       decoration: BoxDecoration(
-                        color: isMe ? AppTheme.feltLight : Colors.black38,
+                        color: isMe ? AppTheme.crimson : AppTheme.blush,
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Column(
@@ -127,9 +127,9 @@ class _ChatSheetState extends State<ChatSheet> {
                           if (!isMe)
                             Text(
                               m.senderName,
-                              style: const TextStyle(fontSize: 11, color: AppTheme.goldSoft, fontWeight: FontWeight.w600),
+                              style: const TextStyle(fontSize: 11, color: AppTheme.crimsonDark, fontWeight: FontWeight.w700),
                             ),
-                          Text(m.text, style: const TextStyle(fontSize: 14)),
+                          Text(m.text, style: TextStyle(fontSize: 14, color: isMe ? Colors.white : AppTheme.ink)),
                         ],
                       ),
                     ),

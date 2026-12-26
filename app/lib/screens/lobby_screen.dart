@@ -89,15 +89,19 @@ class _LobbyScreenState extends State<LobbyScreen> {
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          // Top profile greeting row
+          // White-on-crimson top header row
           Row(
             children: [
               GestureDetector(
                 onTap: widget.onOpenProfileTab,
-                child: CircleAvatar(
-                  radius: 23,
-                  backgroundColor: AppTheme.feltLight,
-                  child: Text(user?.avatar ?? '😎', style: const TextStyle(fontSize: 24)),
+                child: Container(
+                  padding: const EdgeInsets.all(2),
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                  child: CircleAvatar(
+                    radius: 21,
+                    backgroundColor: AppTheme.blush,
+                    child: Text(user?.avatar ?? '😎', style: const TextStyle(fontSize: 22)),
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -109,7 +113,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     children: [
                       Text(
                         user?.displayName ?? s.appTitle,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w900, color: Colors.white),
                       ),
                       Row(
                         children: [
@@ -117,14 +121,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                             width: 8,
                             height: 8,
                             decoration: BoxDecoration(
-                              color: socket.connected ? const Color(0xFF4ADE80) : AppTheme.danger,
+                              color: socket.connected ? const Color(0xFF4ADE80) : Colors.amber,
                               shape: BoxShape.circle,
                             ),
                           ),
                           const SizedBox(width: 5),
                           Text(
                             socket.connected ? (user?.playerTag ?? s.connected) : s.offline,
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                            style: const TextStyle(fontSize: 11, color: Colors.white70),
                           ),
                         ],
                       ),
@@ -133,14 +137,14 @@ class _LobbyScreenState extends State<LobbyScreen> {
                 ),
               ),
               ActionChip(
-                avatar: const Icon(Icons.people_rounded, size: 15, color: Color(0xFF4ADE80)),
-                label: Text('$onlineCount', style: const TextStyle(fontSize: 11)),
-                backgroundColor: Colors.black26,
+                avatar: const Icon(Icons.people_rounded, size: 15, color: Color(0xFF16A34A)),
+                label: Text('$onlineCount', style: const TextStyle(fontSize: 11, color: AppTheme.ink, fontWeight: FontWeight.bold)),
+                backgroundColor: Colors.white,
                 onPressed: widget.onOpenFriendsTab,
               ),
               IconButton(
                 onPressed: () => RulesSheet.show(context, s, gameId: _selectedGame),
-                icon: const Icon(Icons.help_outline_rounded, color: AppTheme.goldSoft, size: 22),
+                icon: const Icon(Icons.help_outline_rounded, color: Colors.white, size: 22),
                 tooltip: s.isBn ? 'খেলার নিয়ম' : 'Rules',
                 visualDensity: VisualDensity.compact,
               ),
@@ -153,7 +157,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                     ),
                   );
                 },
-                icon: const Icon(Icons.settings_rounded, color: AppTheme.goldSoft, size: 22),
+                icon: const Icon(Icons.settings_rounded, color: Colors.white, size: 22),
                 tooltip: s.isBn ? 'সেটিংস' : 'Settings',
                 visualDensity: VisualDensity.compact,
               ),
@@ -161,22 +165,34 @@ class _LobbyScreenState extends State<LobbyScreen> {
           ),
           const SizedBox(height: 18),
 
-          Text(
-            s.selectGame,
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppTheme.goldSoft),
+          Row(
+            children: [
+              const Text('🃏 ', style: TextStyle(fontSize: 18)),
+              Text(
+                s.selectGame,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Colors.white),
+              ),
+            ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
 
-          // Fixed game grid: crisp bright suit symbols + no text truncation
+          // Playing-Card Styled Game Grid!
           GridView.count(
             crossAxisCount: 2,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12,
-            childAspectRatio: 1.18,
+            crossAxisSpacing: 14,
+            mainAxisSpacing: 14,
+            childAspectRatio: 0.96,
             children: _games.map((id) {
               final selected = _selectedGame == id;
+              final rank = id == 'indian_rummy'
+                  ? 'A'
+                  : id == 'gin_rummy'
+                      ? 'Q'
+                      : id == 'hazari'
+                          ? 'K'
+                          : 'J';
               final suitSymbol = id == 'indian_rummy'
                   ? '♠'
                   : id == 'gin_rummy'
@@ -184,79 +200,107 @@ class _LobbyScreenState extends State<LobbyScreen> {
                       : id == 'hazari'
                           ? '♦'
                           : '★';
-              final badgeColor = id == 'indian_rummy'
-                  ? AppTheme.goldSoft
+              final suitColor = (id == 'gin_rummy' || id == 'hazari')
+                  ? AppTheme.crimson
+                  : id == 'custom'
+                      ? AppTheme.gold
+                      : AppTheme.ink;
+              final tilt = id == 'indian_rummy'
+                  ? -0.025
                   : id == 'gin_rummy'
-                      ? const Color(0xFFFF6B6B)
+                      ? 0.025
                       : id == 'hazari'
-                          ? const Color(0xFFFF9F43)
-                          : const Color(0xFFC084FC);
-              return InkWell(
-                onTap: () {
-                  setState(() => _selectedGame = id);
-                  if (id == 'custom') {
-                    _showMsg(s.comingSoon);
-                    return;
-                  }
-                  GameModeSheet.show(context, gameId: id, strings: s);
-                },
-                borderRadius: BorderRadius.circular(18),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: selected
-                          ? [AppTheme.gold.withValues(alpha: 0.28), AppTheme.feltGreen.withValues(alpha: 0.9)]
-                          : [Colors.black.withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.2)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: selected ? AppTheme.gold : Colors.white24,
-                      width: selected ? 2.2 : 1,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: badgeColor.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          suitSymbol,
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w900,
-                            color: badgeColor,
-                            height: 1.0,
-                          ),
-                        ),
+                          ? 0.015
+                          : -0.015;
+
+              return Transform.rotate(
+                angle: selected ? 0 : tilt,
+                child: InkWell(
+                  onTap: () {
+                    setState(() => _selectedGame = id);
+                    if (id == 'custom') {
+                      _showMsg(s.comingSoon);
+                      return;
+                    }
+                    GameModeSheet.show(context, gameId: id, strings: s);
+                  },
+                  borderRadius: BorderRadius.circular(18),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(
+                        color: selected ? AppTheme.crimson : const Color(0xFFE5D4D2),
+                        width: selected ? 2.6 : 1.3,
                       ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            s.gameName(id),
-                            maxLines: 2,
-                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                      boxShadow: [
+                        BoxShadow(
+                          color: selected
+                              ? AppTheme.crimson.withValues(alpha: 0.28)
+                              : Colors.black.withValues(alpha: 0.12),
+                          blurRadius: selected ? 14 : 8,
+                          offset: const Offset(0, 5),
+                        ),
+                      ],
+                    ),
+                    child: Stack(
+                      children: [
+                        // Top-left card corner index
+                        Positioned(
+                          top: 0,
+                          left: 2,
+                          child: Column(
+                            children: [
+                              Text(
+                                rank,
+                                style: TextStyle(color: suitColor, fontWeight: FontWeight.w900, fontSize: 16, height: 1),
+                              ),
+                              Text(suitSymbol, style: TextStyle(color: suitColor, fontSize: 14, height: 1.05)),
+                            ],
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            s.gameDesc(id),
-                            maxLines: 2,
-                            style: const TextStyle(fontSize: 11, color: AppTheme.textMuted),
+                        ),
+                        // Bottom-right upside-down mini suit
+                        Positioned(
+                          bottom: 0,
+                          right: 2,
+                          child: Transform.rotate(
+                            angle: 3.14159,
+                            child: Text(suitSymbol, style: TextStyle(color: suitColor.withValues(alpha: 0.65), fontSize: 13)),
                           ),
-                        ],
-                      ),
-                    ],
+                        ),
+                        // Center emblem + title directly on the card
+                        Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                id == 'indian_rummy' ? '🃏' : suitSymbol,
+                                style: TextStyle(fontSize: 42, color: suitColor, height: 1.05),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                s.gameName(id),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
+                                  color: AppTheme.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                s.gameDesc(id),
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(fontSize: 10, color: AppTheme.inkMuted),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -276,7 +320,7 @@ class _LobbyScreenState extends State<LobbyScreen> {
                         const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.gold),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.crimson),
                         ),
                         const SizedBox(width: 12),
                         Text(s.searching),
@@ -299,16 +343,11 @@ class _LobbyScreenState extends State<LobbyScreen> {
             const SizedBox(height: 10),
             OutlinedButton.icon(
               onPressed: _busy ? null : _onCreateRoom,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppTheme.goldSoft,
-                side: const BorderSide(color: AppTheme.gold),
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-              ),
+              style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(vertical: 14)),
               icon: const Icon(Icons.group_add_rounded),
               label: Text(s.createRoom),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(

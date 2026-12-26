@@ -128,7 +128,7 @@ class _GameModeSheetState extends State<GameModeSheet> {
             Text(
               s.gameName(widget.gameId),
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.goldSoft),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppTheme.crimson),
             ),
             const SizedBox(height: 12),
             SegmentedButton<int>(
@@ -299,7 +299,7 @@ class _GameModeSheetState extends State<GameModeSheet> {
         Text(
           bn ? 'ইন্টারনেট ছাড়াই খেলুন!' : 'Play without Internet!',
           textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.goldSoft),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppTheme.crimson),
         ),
         const SizedBox(height: 6),
         Text(botDesc, textAlign: TextAlign.center, style: const TextStyle(color: AppTheme.textMuted, fontSize: 13)),

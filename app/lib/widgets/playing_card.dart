@@ -61,14 +61,14 @@ class PlayingCardWidget extends StatelessWidget {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(6),
         gradient: const LinearGradient(
-          colors: [Color(0xFF14532D), Color(0xFF064E3B)],
+          colors: [AppTheme.crimson, AppTheme.crimsonDark],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        border: Border.all(color: AppTheme.gold.withValues(alpha: 0.65), width: 1),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1.2),
       ),
       child: const Center(
-        child: Text('❖', style: TextStyle(color: AppTheme.goldSoft, fontSize: 18)),
+        child: Text('🃏', style: TextStyle(fontSize: 18)),
       ),
     );
   }
