@@ -38,17 +38,17 @@ function hasTurnServer(iceServers) {
 
 function getAppReleaseInfo(env = process.env) {
   return {
-    versionCode: Number(env.APP_VERSION_CODE) || 8,
-    versionName: env.APP_VERSION_NAME || '1.6.1',
+    versionCode: Number(env.APP_VERSION_CODE) || 9,
+    versionName: env.APP_VERSION_NAME || '1.6.2',
     apkUrl:
       env.APP_APK_URL ||
       'https://github.com/dababrata-tech/rummy-social/releases/latest/download/rummy-release.apk',
     releaseNotesBn:
       env.APP_RELEASE_NOTES_BN ||
-      'রামিতে প্লেয়ারের নিজের সাজানো গ্রুপ (ভুল হলেও) অনুযায়ীই পয়েন্ট হিসাব হবে এবং সবার কাছে ঠিক একই গ্রুপ দেখাবে!',
+      'রামির মূল শর্ত যুক্ত করা হয়েছে: পরাজিত প্লেয়ারের নিজের সাজানো গ্রুপে অন্তত ১টি Pure Sequence না থাকলে ৮০ পয়েন্ট, আর থাকলে শুধু খোলা/ভুল গ্রুপের কার্ডের পয়েন্ট!',
     releaseNotesEn:
       env.APP_RELEASE_NOTES_EN ||
-      'Indian Rummy losers are now scored strictly by the exact groups they arranged (even if invalid), and all players see those exact same groups!',
+      'Classic Indian Rummy scoring restored on player-arranged groups: 80 points if no valid Pure Sequence, otherwise open/invalid cards only (cap 80, ×2 on G)!',
     forceUpdate: env.APP_FORCE_UPDATE === 'true',
   };
 }

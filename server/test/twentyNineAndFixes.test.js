@@ -134,10 +134,10 @@ test('Indian Rummy G (all-runs) declare doubles loser open-card penalty & 250 bu
   ];
   const finish = c('S', 13);
   state.hands.w = [...allRuns13, finish];
-  // Loser explicitly grouped the set S8-H8-D8 and left K♠ (10) & 5♦ (5) open => 15, doubled (G) = 30!
+  // Loser has NO pure sequence, only a SET (S8-H8-D8) + open K♠ (10) & 5♦ (5) => NO pure = 80, doubled (G) = 160!
   state.hands.l = [
-    c('S', 8, '1'), c('H', 8, '1'), c('D', 8, '1'), // valid set -> excluded from penalty!
-    c('S', 13, '1'), c('D', 5, '1'),                // open = 15
+    c('S', 8, '1'), c('H', 8, '1'), c('D', 8, '1'),
+    c('S', 13, '1'), c('D', 5, '1'),
   ];
   assert.equal(
     indianRummy.handleAction(state, 'l', {
@@ -160,8 +160,9 @@ test('Indian Rummy G (all-runs) declare doubles loser open-card penalty & 250 bu
   assert.equal(res.ok, true);
   assert.equal(state.isGDeclare, true);
   assert.equal(state.roundScores.w, 0);
-  assert.equal(state.roundScores.l, 30); // 15 * 2 = 30!
-  assert.equal(state.totalScores.l, 260); // >= 250 -> match_over!
+  assert.equal(state.roundScores.l, 160); // NO pure => 80 * 2 (G) = 160!
+  assert.equal(state.totalScores.l, 390); // 230 + 160 = 390 >= 250 -> match_over!
+  assert.equal(state.declarationInfo.revealedGroupMeta.l.hasPure, false);
   assert.equal(state.phase, 'match_over');
   assert.deepEqual(state.bustedPlayerIds, ['l']);
   assert.equal(state.matchWinnerId, 'w');
@@ -217,7 +218,7 @@ test('Indian Rummy scores losers STRICTLY by their exact arranged groups (even i
   assert.deepEqual(wView.revealedGroups.l[1].map((x) => x.id), ['D_6_1', 'H_7_1', 'D_8_1']);
   assert.deepEqual(wView.revealedGroups.l[2].map((x) => x.id), ['S_2_1', 'H_7_2']);
 
-  // Case 2: Loser put valid sequence INSIDE a WRONG 4-card group [2D-3D-4D-9C] -> ALL count (2+3+4+9 = 18)!
+  // Case 2: Loser put valid sequence INSIDE a WRONG 4-card group [2D-3D-4D-9C] -> NO valid pure sequence => MUST score 80!
   const state2 = indianRummy.createInitialState(players);
   state2.wildRank = 7;
   state2.phase = 'discard';
@@ -233,10 +234,11 @@ test('Indian Rummy scores losers STRICTLY by their exact arranged groups (even i
     finishCardId: finish.id,
     groups: [valid13.slice(0, 3).map((x) => x.id), valid13.slice(3, 6).map((x) => x.id), valid13.slice(6, 9).map((x) => x.id), valid13.slice(9, 13).map((x) => x.id)],
   });
-  assert.equal(state2.roundScores.l, 18); // NOT 9! Wrong group counts ALL its cards!
+  assert.equal(state2.roundScores.l, 80); // NO valid pure sequence => 80!
+  assert.equal(state2.declarationInfo.revealedGroupMeta.l.hasPure, false);
   assert.equal(state2.declarationInfo.revealedGroups.l.length, 1);
 
-  // Case 3: Loser did NOT group a valid sequence at all -> ALL cards count (2+3+4 = 9, NOT 0!)
+  // Case 3: Loser did NOT group a valid sequence at all -> NO valid pure sequence => MUST score 80!
   const state3 = indianRummy.createInitialState(players);
   state3.wildRank = 7;
   state3.phase = 'discard';
@@ -248,5 +250,31 @@ test('Indian Rummy scores losers STRICTLY by their exact arranged groups (even i
     finishCardId: finish.id,
     groups: [valid13.slice(0, 3).map((x) => x.id), valid13.slice(3, 6).map((x) => x.id), valid13.slice(6, 9).map((x) => x.id), valid13.slice(9, 13).map((x) => x.id)],
   });
-  assert.equal(state3.roundScores.l, 9); // NOT 0! Server never auto-groups losers!
+  assert.equal(state3.roundScores.l, 80); // Ungrouped => no pure => 80!
+  assert.equal(state3.declarationInfo.revealedGroupMeta.l.hasPure, false);
+
+  // Case 4: Loser HAS a valid Pure Sequence + a WRONG 4-card group [S2-S3-S4-C9] -> ONLY wrong group points (2+3+4+9 = 18)!
+  const state4 = indianRummy.createInitialState(players);
+  state4.wildRank = 7;
+  state4.phase = 'discard';
+  state4.currentTurnIndex = 0;
+  state4.hands.w = [...valid13, finish];
+  state4.hands.l = [
+    c('D', 2, '1'), c('D', 3, '1'), c('D', 4, '1'),
+    c('S', 2, '1'), c('S', 3, '1'), c('S', 4, '1'), c('C', 9, '1'),
+  ];
+  indianRummy.handleAction(state4, 'l', {
+    type: 'sync_groups',
+    groups: [
+      ['D_2_1', 'D_3_1', 'D_4_1'],
+      ['S_2_1', 'S_3_1', 'S_4_1', 'C_9_1'],
+    ],
+  });
+  indianRummy.handleAction(state4, 'w', {
+    type: 'declare',
+    finishCardId: finish.id,
+    groups: [valid13.slice(0, 3).map((x) => x.id), valid13.slice(3, 6).map((x) => x.id), valid13.slice(6, 9).map((x) => x.id), valid13.slice(9, 13).map((x) => x.id)],
+  });
+  assert.equal(state4.roundScores.l, 18); // Pure exists => ONLY wrong group counts!
+  assert.equal(state4.declarationInfo.revealedGroupMeta.l.hasPure, true);
 });

@@ -150,7 +150,7 @@ class OfflineIndianRummyEngine {
     return (groups: result, ungroupedIndex: ungroupedIdx);
   }
 
-  ({List<String> types, List<int> points, int totalInvalidPoints}) _evaluateGroups(
+  ({List<String> types, List<int> points, int totalInvalidPoints, bool hasPure}) _evaluateGroups(
     List<List<PlayingCardModel>> groups, {
     int ungroupedIndex = -1,
   }) {
@@ -177,7 +177,12 @@ class OfflineIndianRummyEngine {
         }
       }
     }
-    return (types: types, points: points, totalInvalidPoints: totalInvalid);
+    return (
+      types: types,
+      points: points,
+      totalInvalidPoints: totalInvalid,
+      hasPure: types.contains('pure'),
+    );
   }
 
   List<List<PlayingCardModel>> _tryAutoGroupPartial(List<PlayingCardModel> cards) {
@@ -245,25 +250,40 @@ class OfflineIndianRummyEngine {
                 : _resolveSavedGroupsWithMeta(hand, playerGroupIds[p.id]);
         final evalRes = _evaluateGroups(res.groups, ungroupedIndex: res.ungroupedIndex);
         lastRevealedGroups[p.id] = res.groups;
-        lastRevealedGroupMeta[p.id] = {'types': evalRes.types, 'points': evalRes.points};
+        lastRevealedGroupMeta[p.id] = {
+          'types': evalRes.types,
+          'points': evalRes.points,
+          'hasPure': evalRes.hasPure,
+        };
       } else if (dropped[p.id] != true) {
         // Human loser: STRICTLY use the exact groups they arranged (even if wrong/invalid or ungrouped)!
+        // Without at least 1 valid Pure Sequence => 80 pts; with 1+ Pure => open/invalid cards only (cap 80).
         // Bot loser: bots have no drag UI so score strictly from their exact shown groups.
         final res = p.isBot
             ? (groups: _tryAutoGroupPartial(hand), ungroupedIndex: -1)
             : _resolveSavedGroupsWithMeta(hand, playerGroupIds[p.id]);
         final evalRes = _evaluateGroups(res.groups, ungroupedIndex: res.ungroupedIndex);
         lastRevealedGroups[p.id] = res.groups;
-        lastRevealedGroupMeta[p.id] = {'types': evalRes.types, 'points': evalRes.points};
-        final capped = evalRes.totalInvalidPoints > 80 ? 80 : evalRes.totalInvalidPoints;
-        roundScores[p.id] = capped * multiplier;
+        lastRevealedGroupMeta[p.id] = {
+          'types': evalRes.types,
+          'points': evalRes.points,
+          'hasPure': evalRes.hasPure,
+        };
+        final basePenalty = evalRes.hasPure
+            ? (evalRes.totalInvalidPoints > 80 ? 80 : evalRes.totalInvalidPoints)
+            : 80;
+        roundScores[p.id] = basePenalty * multiplier;
       } else {
         final res = p.isBot
             ? (groups: _tryAutoGroupPartial(hand), ungroupedIndex: -1)
             : _resolveSavedGroupsWithMeta(hand, playerGroupIds[p.id]);
         final evalRes = _evaluateGroups(res.groups, ungroupedIndex: res.ungroupedIndex);
         lastRevealedGroups[p.id] = res.groups;
-        lastRevealedGroupMeta[p.id] = {'types': evalRes.types, 'points': evalRes.points};
+        lastRevealedGroupMeta[p.id] = {
+          'types': evalRes.types,
+          'points': evalRes.points,
+          'hasPure': evalRes.hasPure,
+        };
       }
       totalScores[p.id] = (totalScores[p.id] ?? 0) + (roundScores[p.id] ?? 0);
     }

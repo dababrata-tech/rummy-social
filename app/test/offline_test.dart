@@ -38,7 +38,7 @@ void main() {
     engine.phase = 'discard';
     engine.currentTurnIndex = 0;
 
-    // Human put valid 2D-3D-4D inside WRONG 4-card group [2D,3D,4D,9C] => 2+3+4+9 = 18!
+    // Human put valid 2D-3D-4D inside WRONG 4-card group [2D,3D,4D,9C] => NO valid Pure Sequence => 80!
     final syncRes = engine.handleAction('me', {
       'type': 'sync_groups',
       'groups': [
@@ -59,7 +59,8 @@ void main() {
       ],
     });
     expect(engine.phase, 'round_over');
-    expect(engine.roundScores['me'], 18);
+    expect(engine.roundScores['me'], 80);
+    expect(engine.lastRevealedGroupMeta['me']!['hasPure'], false);
     expect(engine.lastRevealedGroups['me']!.length, 1);
     expect(engine.lastRevealedGroups['me']!.first.length, 4);
   });

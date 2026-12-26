@@ -237,6 +237,34 @@ class _WinnerCelebrationCardState extends State<WinnerCelebrationCard>
                               ),
                             ],
                           ),
+                          if (!isWin &&
+                              !p.dropped &&
+                              widget.game.gameId == 'indian_rummy' &&
+                              revealedMeta[p.id]?['hasPure'] == false) ...[
+                            const SizedBox(height: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppTheme.blush,
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(color: AppTheme.crimson.withValues(alpha: 0.45)),
+                              ),
+                              child: Text(
+                                s.isBn
+                                    ? (widget.game.raw['isGDeclare'] == true
+                                        ? 'পিউর সিকুয়েন্স নেই → ৮০ × ২ = ১৬০ পয়েন্ট'
+                                        : 'পিউর সিকুয়েন্স নেই → ৮০ পয়েন্ট')
+                                    : (widget.game.raw['isGDeclare'] == true
+                                        ? 'No Pure Sequence → 80 × 2 = 160 pts'
+                                        : 'No Pure Sequence → 80 pts'),
+                                style: const TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppTheme.crimsonDark,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 8),
                           if (groups != null && groups.isNotEmpty && widget.game.gameId == 'indian_rummy')
                             SizedBox(

@@ -316,7 +316,8 @@ function evaluateResolvedGroups(groups, wildRank, ungroupedIndex = -1) {
       }
     }
   }
-  return { types, points, totalInvalidPoints };
+  const hasPure = types.includes('pure');
+  return { types, points, totalInvalidPoints, hasPure };
 }
 
 function sanitizeGroupIds(hand, rawGroups) {
@@ -342,7 +343,8 @@ function sanitizeGroupIds(hand, rawGroups) {
 
 function calculateExactGroupsPenalty(groups, wildRank, { multiplier = 1, ungroupedIndex = -1 } = {}) {
   const evalRes = evaluateResolvedGroups(groups, wildRank, ungroupedIndex);
-  return Math.min(80, evalRes.totalInvalidPoints) * multiplier;
+  const base = evalRes.hasPure ? Math.min(80, evalRes.totalInvalidPoints) : 80;
+  return base * multiplier;
 }
 
 function calculateLoserPenalty(groups, hand, wildRank, { multiplier = 1 } = {}) {
@@ -456,22 +458,26 @@ function finishRound(state, winnerId, reason, declaredGroupsByPlayer = {}, { isG
         : resolvePlayerSavedGroups(hand, savedMap[p.id]);
       revealedGroups[p.id] = winResolved.groups;
       const meta = evaluateResolvedGroups(winResolved.groups, state.wildRank, winResolved.ungroupedIndex);
-      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points };
+      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points, hasPure: meta.hasPure };
     } else if (state.dropped[p.id]) {
       // Dropped players keep their fixed drop/wrong-show penalty,
       // and everyone sees the exact groups they had arranged.
       const resolved = resolvePlayerSavedGroups(hand, savedMap[p.id]);
       revealedGroups[p.id] = resolved.groups;
       const meta = evaluateResolvedGroups(resolved.groups, state.wildRank, resolved.ungroupedIndex);
-      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points };
+      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points, hasPure: meta.hasPure };
     } else {
-      // STRICT RULE: Losers are scored ONLY from the exact groups they built
-      // (even if wrong/invalid or left ungrouped), and ALL players see those exact groups.
+      // STRICT RULE:
+      // 1) Losers are evaluated ONLY on the exact groups they arranged (even if wrong/ungrouped).
+      // 2) Without at least 1 valid Pure Sequence in their groups, penalty = 80.
+      // 3) With at least 1 valid Pure Sequence, penalty = open/invalid cards only (capped at 80).
+      // 4) Winner G-declare doubles (×2) the penalty.
       const resolved = resolvePlayerSavedGroups(hand, savedMap[p.id]);
       const meta = evaluateResolvedGroups(resolved.groups, state.wildRank, resolved.ungroupedIndex);
       revealedGroups[p.id] = resolved.groups;
-      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points };
-      state.roundScores[p.id] = Math.min(80, meta.totalInvalidPoints) * multiplier;
+      revealedGroupMeta[p.id] = { types: meta.types, points: meta.points, hasPure: meta.hasPure };
+      const basePenalty = meta.hasPure ? Math.min(80, meta.totalInvalidPoints) : 80;
+      state.roundScores[p.id] = basePenalty * multiplier;
     }
     state.totalScores[p.id] += state.roundScores[p.id];
   }
